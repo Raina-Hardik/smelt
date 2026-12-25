@@ -6,11 +6,16 @@
 #
 # Notes:
 #   - The CGO-disabled static binary runs fine against musl.
-#   - Alpine's ffmpeg lacks non-free encoders (e.g. libfdk_aac); hardware accel
-#     needs host device passthrough. Acceptable for a general-purpose image.
+#   - Alpine's ffmpeg lacks non-free encoders (e.g. libfdk_aac). Acceptable for
+#     a general-purpose image.
+#   - The Intel drivers make VAAPI and Quick Sync work once the host's /dev/dri
+#     is passed through. They exist for x86_64 only.
 FROM alpine:3.25
 
-RUN apk add --no-cache ffmpeg
+RUN apk add --no-cache ffmpeg && \
+    if [ "$(apk --print-arch)" = x86_64 ]; then \
+        apk add --no-cache intel-media-driver onevpl-intel-gpu; \
+    fi
 
 # Receives the architecture argument from GitHub Actions (buildx resolves the
 # matching Alpine layers per-arch automatically).
