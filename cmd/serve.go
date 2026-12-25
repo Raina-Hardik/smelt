@@ -26,8 +26,9 @@ API routes:
   PUT    /api/programs/{id}
   DELETE /api/programs/{id}
   POST   /api/programs/{id}/run
-  GET    /api/runs               ?limit=N&status=running|done|failed
+  GET    /api/runs               ?limit=N&status=running|done|failed|cancelled
   GET    /api/runs/{id}
+  GET    /api/runs/{id}/log      ?offset=N (tail the run's output)
   DELETE /api/runs/{id}          (cancel: SIGTERM to subprocess)
   GET    /openapi.yaml           the API contract (source of truth)
   GET    /docs                   interactive Scalar API reference`,
@@ -43,20 +44,13 @@ func init() {
 	// make a non-loopback --addr require it; the full plan is in
 	// internal/server/server.go (search "TODO(auth)").
 	serveCmd.Flags().String("addr", "127.0.0.1:7700", "listen address")
-	serveCmd.Flags().String("scripts-dir", "", "directory to write rendered program scripts (default: system temp dir)")
+	serveCmd.Flags().String("scripts-dir", "", "directory for rendered program scripts and run logs (default: scripts/ next to the history database)")
 	rootCmd.AddCommand(serveCmd)
 }
 
 func runServe(cmd *cobra.Command, _ []string) error {
 	addr, _ := cmd.Flags().GetString("addr")
 	scriptsDir, _ := cmd.Flags().GetString("scripts-dir")
-
-	if scriptsDir == "" {
-		scriptsDir = filepath.Join(os.TempDir(), "smelt-scripts")
-	}
-	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
-		return fmt.Errorf("create scripts dir %s: %w", scriptsDir, err)
-	}
 
 	dbPath := viper.GetString("smelt.db")
 	database, err := openDB()
@@ -67,6 +61,13 @@ func runServe(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("history DB is required for serve (--db must not be empty)")
 	}
 	defer func() { _ = database.Close() }()
+
+	if scriptsDir == "" {
+		scriptsDir = filepath.Join(filepath.Dir(dbPath), "scripts")
+	}
+	if err := os.MkdirAll(scriptsDir, 0o755); err != nil {
+		return fmt.Errorf("create scripts dir %s: %w", scriptsDir, err)
+	}
 
 	bin, err := os.Executable()
 	if err != nil {

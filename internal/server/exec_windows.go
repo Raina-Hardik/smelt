@@ -5,21 +5,22 @@ package server
 import (
 	"os"
 	"os/exec"
+	"time"
 )
 
 // setSysProcAttr is a no-op on Windows; process groups work differently and
 // smelt serve is primarily a Linux/macOS server process.
 func setSysProcAttr(_ *exec.Cmd) {}
 
-// cancelRun kills the tracked process directly. On Windows we cannot send
-// SIGTERM to a process group, so we call Kill() on the process itself.
-// Returns false if no live process was found for runID.
-func (s *Server) cancelRun(runID string) bool {
-	v, ok := s.procs.Load(runID)
-	if !ok {
-		return false
+// terminate kills the tracked process directly: Windows has no SIGTERM to send
+// to a process group.
+func terminate(pid int) {
+	if p, err := os.FindProcess(pid); err == nil {
+		_ = p.Kill()
 	}
-	proc := v.(*os.Process)
-	_ = proc.Kill()
-	return true
 }
+
+func waitGroupExit(int, time.Duration) {}
+
+// scriptAlive always reports false: a run cannot be re-attached on Windows.
+func scriptAlive(int, string) bool { return false }

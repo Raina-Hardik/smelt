@@ -127,6 +127,18 @@ paths:
                 $ref: "#/components/schemas/RunAccepted"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: The program is already running
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The stored program failed validation and was not run
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -147,7 +159,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [running, done, failed]
+            enum: [running, done, failed, cancelled]
       responses:
         "200":
           description: Recent runs, newest first
@@ -198,6 +210,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/runs/{id}/log:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Run ID (UUID)
+        schema:
+          type: string
+    get:
+      operationId: getRunLog
+      summary: Read a run's output, in chunks suitable for tailing
+      parameters:
+        - name: offset
+          in: query
+          required: false
+          description: Byte offset to read from; pass the previous next_offset to continue.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Log content from offset, possibly empty
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunLog"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -351,11 +398,18 @@ components:
 
     Run:
       type: object
-      required: [run_id, name, status, total, ok, failed, skipped, started_at]
+      required: [run_id, program_id, name, status, total, ok, failed, skipped, message, started_at]
       properties:
         run_id:
           type: string
           x-go-name: RunID
+        program_id:
+          type: string
+          x-go-name: ProgramID
+          description: Stored program this run was started from; empty for cron and CLI runs.
+        message:
+          type: string
+          description: Why the run ended abnormally; empty otherwise.
         name:
           type: string
         status:
@@ -379,7 +433,7 @@ components:
 
     Job:
       type: object
-      required: [id, source_path, status, pct, updated_at]
+      required: [id, source_path, status, pct, message, updated_at]
       properties:
         id:
           type: integer
@@ -395,6 +449,9 @@ components:
         speed:
           type: string
           x-go-type-skip-optional-pointer: true
+        message:
+          type: string
+          description: Why the file failed or was skipped; empty otherwise.
         updated_at:
           type: string
           format: date-time
@@ -409,6 +466,19 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/Job"
+
+    RunLog:
+      type: object
+      required: [content, next_offset, complete]
+      properties:
+        content:
+          type: string
+        next_offset:
+          type: integer
+          format: int64
+        complete:
+          type: boolean
+          description: True once the run has ended and content reaches the end of the log.
 
     RunAccepted:
       type: object

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Raina-Hardik/smelt/api"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
@@ -294,8 +296,12 @@ func (s *Server) RunProgram(w http.ResponseWriter, r *http.Request, id api.Progr
 		return
 	}
 
-	runID := uuid.New().String()
-	if err := s.triggerRun(runID, p); err != nil {
+	runID, err := s.startProgram(id, p)
+	if errors.Is(err, errAlreadyRunning) {
+		writeError(w, http.StatusConflict, "program is already running (run "+runID+")")
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "start run: "+err.Error())
 		return
 	}
@@ -310,6 +316,10 @@ func (s *Server) ListRuns(w http.ResponseWriter, r *http.Request, params api.Lis
 	}
 	status := ""
 	if params.Status != nil {
+		if !params.Status.Valid() {
+			writeError(w, http.StatusBadRequest, "invalid status "+strconv.Quote(string(*params.Status)))
+			return
+		}
 		status = string(*params.Status)
 	}
 
@@ -330,6 +340,8 @@ func (s *Server) ListRuns(w http.ResponseWriter, r *http.Request, params api.Lis
 			Skipped:    rec.Skipped,
 			StartedAt:  rec.StartedAt,
 			FinishedAt: rec.FinishedAt,
+			ProgramID:  rec.ProgramID,
+			Message:    rec.Message,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -359,6 +371,7 @@ func (s *Server) GetRun(w http.ResponseWriter, r *http.Request, id string) {
 			Status:     j.Status,
 			Pct:        j.Pct,
 			Speed:      j.Speed,
+			Message:    j.Message,
 			UpdatedAt:  j.UpdatedAt,
 		})
 	}
@@ -373,6 +386,8 @@ func (s *Server) GetRun(w http.ResponseWriter, r *http.Request, id string) {
 		Skipped:    rec.Skipped,
 		StartedAt:  rec.StartedAt,
 		FinishedAt: rec.FinishedAt,
+		ProgramID:  rec.ProgramID,
+		Message:    rec.Message,
 		Jobs:       jobsOut,
 	})
 }
@@ -388,16 +403,25 @@ func (s *Server) CancelRun(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 
-	killed := s.cancelRun(id)
-	if !killed {
+	if _, live := s.procs.Load(id); !live {
 		// Run exists in DB but no live process — already finished or not started by this server.
 		writeError(w, http.StatusConflict, "no live process found for run; it may have already finished")
 		return
 	}
 
+	// Mark the run first: once the process dies, the supervisor would otherwise
+	// record it as failed.
 	if err := s.db.CancelRun(id); err != nil {
 		writeError(w, http.StatusInternalServerError, "cancel DB record: "+err.Error())
 		return
+	}
+	if done := s.cancelRun(id); done != nil {
+		// Wait for the final counts, so the next GET is accurate.
+		select {
+		case <-done:
+		case <-r.Context().Done():
+		case <-time.After(groupExitTimeout + time.Second):
+		}
 	}
 
 	w.WriteHeader(http.StatusNoContent)

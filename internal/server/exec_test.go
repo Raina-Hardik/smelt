@@ -196,7 +196,7 @@ func TestTriggerRun_UniqueRunIDs(t *testing.T) {
 func TestCancelRun_UnknownRunID(t *testing.T) {
 	d := openTestDB(t)
 	srv := New(d, t.TempDir(), "smelt", "")
-	if srv.cancelRun("not-a-run") {
+	if srv.cancelRun("not-a-run") != nil {
 		t.Error("cancelRun should return false for unknown run_id")
 	}
 }
@@ -216,7 +216,7 @@ func TestCancelRun_KillsProcess(t *testing.T) {
 	// Give the process time to start.
 	time.Sleep(50 * time.Millisecond)
 
-	if !srv.cancelRun(runID) {
+	if srv.cancelRun(runID) == nil {
 		t.Fatal("cancelRun should return true for a tracked process")
 	}
 
@@ -247,7 +247,7 @@ func TestCancelRun_IdempotentAfterCompletion(t *testing.T) {
 	})
 
 	// Calling cancelRun after completion should return false — nothing to kill.
-	if srv.cancelRun(runID) {
+	if srv.cancelRun(runID) != nil {
 		t.Error("cancelRun should return false after process has already finished")
 	}
 }

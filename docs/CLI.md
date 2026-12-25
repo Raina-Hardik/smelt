@@ -1050,7 +1050,7 @@ unless `--i-know-this-drops-hdr` is given. Both cases exit `0`; with `--run-id`
 the job is recorded as `skipped`.
 
 With `--run-id` (global), `do <file> transcode` heartbeats per-file progress
-into the history database. The job row must already exist — created by
+into the history database, and `do <file> check` records the result there. The job row must already exist — created by
 `smelt each --run-id`. In this mode failure is tracked as a `failed` job row,
 not a process exit code: the command always exits `0`, so scripts rely on
 `smelt finish-run`/the history DB rather than `$?` to detect per-file failure.
@@ -1257,8 +1257,9 @@ API routes:
   PUT    /api/programs/{id}
   DELETE /api/programs/{id}
   POST   /api/programs/{id}/run
-  GET    /api/runs               ?limit=N&status=running|done|failed
+  GET    /api/runs               ?limit=N&status=running|done|failed|cancelled
   GET    /api/runs/{id}
+  GET    /api/runs/{id}/log      ?offset=N (tail the run's output)
   DELETE /api/runs/{id}          (cancel: SIGTERM to subprocess)
   GET    /openapi.yaml           the API contract (source of truth)
   GET    /docs                   interactive Scalar API reference
@@ -1274,7 +1275,7 @@ Examples:
 Flags:
       --addr string          listen address (default "127.0.0.1:7700")
   -h, --help                 help for serve
-      --scripts-dir string   directory to write rendered program scripts (default: system temp dir)
+      --scripts-dir string   directory for rendered program scripts and run logs (default: scripts/ next to the history database)
 
 Global Flags:
   -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
@@ -1290,7 +1291,7 @@ Global Flags:
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `--addr` | string | `127.0.0.1:7700` | Address the server listens on. The API is unauthenticated; keep it on loopback or behind an authenticating proxy. |
-| `--scripts-dir` | string | _(system temp)_ | Directory where rendered program scripts and their `.log` files are written. |
+| `--scripts-dir` | string | _(`scripts/` next to `--db`)_ | Directory where rendered program scripts and their `.log` files are written. |
 
 ### API reference
 
@@ -1324,7 +1325,7 @@ prose.
 | `GET` | `/api/programs/{id}` | Get a single program. |
 | `PUT` | `/api/programs/{id}` | Replace a program's fields. Same body as POST. |
 | `DELETE` | `/api/programs/{id}` | Delete a program. Returns `204`. |
-| `POST` | `/api/programs/{id}/run` | Render and execute the program. Returns `202 {"run_id":"..."}`. |
+| `POST` | `/api/programs/{id}/run` | Render and execute the program. Returns `202 {"run_id":"..."}`; `409` if it is already running. |
 
 **Program body:**
 ```json
@@ -1348,13 +1349,17 @@ Rule fields match the manifest syntax: `field` ∈ `codec|audio|height|width|bit
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/runs` | List runs. Query: `limit=N` (default 50), `status=running\|done\|failed`. |
+| `GET` | `/api/runs` | List runs. Query: `limit=N` (default 50), `status=running\|done\|failed\|cancelled` (`400` for anything else). |
 | `GET` | `/api/runs/{id}` | Get a run with its full job list. |
+| `GET` | `/api/runs/{id}/log` | Read the run's output from byte `offset` (default 0). Returns `{content, next_offset, complete}`; pass `next_offset` back to tail, and stop when `complete` is true. `404` for runs this server did not start. |
 | `DELETE` | `/api/runs/{id}` | Cancel a running subprocess (SIGTERM). Returns `204`. `409` if no live process found. |
 
-**Run response includes:** `run_id`, `name`, `status`, `total`, `ok`, `failed`, `skipped`, `started_at`, `finished_at`.
+**Run response includes:** `run_id`, `name`, `status`, `total`, `ok`, `failed`, `skipped`, `started_at`, `finished_at`, `program_id` (empty for runs not started from a stored program), `message` (why the run ended abnormally).
 
-**Run detail** (GET `/api/runs/{id}`) also includes `jobs`: array of `{id, source_path, status, pct, speed, updated_at}`.
+Scripts keep running if the server stops. On the next start, the server resumes
+tracking the ones still alive and marks the rest `failed`.
+
+**Run detail** (GET `/api/runs/{id}`) also includes `jobs`: array of `{id, source_path, status, pct, speed, message, updated_at}`; `message` says why a file failed or was skipped.
 
 #### Health
 
