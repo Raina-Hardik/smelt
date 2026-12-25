@@ -50,6 +50,10 @@ lint-install:
 lint:
     GOTOOLCHAIN={{go_toolchain}} golangci-lint run ./...
 
+# Report known vulnerabilities reachable from smelt's code (same version as CI).
+vuln:
+    go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
 # Regenerate api/gen.go from api/openapi.yaml.
 generate:
     go generate ./...
@@ -67,8 +71,8 @@ vendor-scalar:
 # Build, vet, and race-test — the pre-PR gate.
 check: build vet test-race
 
-# Full CI gate: everything in `check` plus lint and the generated-code drift check.
-ci: check lint generate-check
+# Full CI gate: everything in `check` plus lint, generated-code drift and vulnerabilities.
+ci: check lint generate-check vuln
 
 # Tag and push a release. Refuses unless the full CI gate (incl. lint) passes.
 # Usage: just tag v0.1.0

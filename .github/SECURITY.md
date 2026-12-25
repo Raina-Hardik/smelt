@@ -13,8 +13,9 @@ to the latest release only.
 ## Reporting a Vulnerability
 
 If you find a security vulnerability in smelt, please **do not open a public
-issue**. Instead, report it privately by emailing
-**hardikraina079@gmail.com** with:
+issue**. Instead, report it privately through
+[GitHub's private vulnerability reporting](https://github.com/Raina-Hardik/smelt/security/advisories/new)
+or by emailing **hardikraina079@gmail.com** with:
 
 - A description of the vulnerability and its potential impact
 - Steps to reproduce (a minimal `config.yaml` / command line, if applicable)

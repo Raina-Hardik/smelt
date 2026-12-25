@@ -174,6 +174,9 @@ refactor: extract codec mapping to internal table
 test: add integration test for --inplace flag
 ```
 
+PRs are squash-merged with the PR title as the commit message, so the PR title
+must follow the same format (`verb(scope): message`); CI checks it.
+
 ### Branch names
 
 ```
@@ -248,7 +251,7 @@ override them (see the existing `TestProfile*` cases in that file).
 ## Releases
 
 Releases are built automatically by CI when a tag matching `v*` is pushed.
-The release job runs only after `test` and `lint` both pass.
+The release job runs only after `test`, `lint`, `integration` and `vuln` pass.
 
 **To cut a release:**
 
