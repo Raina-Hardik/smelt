@@ -84,8 +84,8 @@ func TestCancelReportsFinalCounts(t *testing.T) {
 		t.Fatalf("cancel: status = %d", w.Code)
 	}
 	run := getRun(t, e, id)
-	if run.Status != "cancelled" || run.OK != 1 || run.Failed != 1 || run.Skipped != 1 {
-		t.Errorf("run = %+v, want cancelled with ok=1 failed=1 skipped=1", run)
+	if run.Status != "cancelled" || run.OK != 1 || run.Failed != 0 || run.Skipped != 2 {
+		t.Errorf("run = %+v, want cancelled with ok=1 failed=0 skipped=2", run)
 	}
 }
 

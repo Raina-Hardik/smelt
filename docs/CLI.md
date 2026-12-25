@@ -1271,7 +1271,7 @@ Global Flags:
 Reconcile and close a tracked run in the history database. Any jobs still in
 state `queued` (no rule matched them in the script body) are marked `skipped`.
 Any jobs still in state `running` (the script was killed mid-file) are marked
-`failed`. The run row then gets its final `ok`/`failed`/`skipped` counts and its
+`failed`, or `skipped` if the run was cancelled. The run row then gets its final `ok`/`failed`/`skipped` counts and its
 status is set to `done` (or `failed` if any file failed).
 
 Generated program scripts call `finish-run` automatically as their last

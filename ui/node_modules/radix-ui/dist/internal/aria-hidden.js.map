@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../src/internal/aria-hidden.ts"],
+  "sourcesContent": ["export * from '@radix-ui/utils/aria-hidden';\n"],
+  "mappings": ";;;;;;;;;;;;;;;AAAA;AAAA;AAAA,gCAAc,wCAAd;",
+  "names": []
+}

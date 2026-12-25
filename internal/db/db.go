@@ -369,20 +369,26 @@ func (d *DB) CancelRun(runID string) error {
 
 // ReconcileAndFinishRun closes a run by deriving its counts from the jobs table.
 // Jobs still 'queued' (no rule matched them) become 'skipped'; jobs left
-// 'running' (a worker died mid-encode) become 'failed'. The run's ok/failed/
+// 'running' (a worker died mid-encode) become 'failed', or 'skipped' when the
+// run was cancelled, since stopping them was intended. The run's ok/failed/
 // skipped counters and final status are then set from the reconciled job rows.
 // A run already closed as cancelled or failed keeps that status and only has
 // its counters brought up to date.
 func (d *DB) ReconcileAndFinishRun(runID string) error {
+	const cancelled = `EXISTS(SELECT 1 FROM runs r WHERE r.run_id=jobs.run_id AND r.status='cancelled')`
 	now := time.Now().Unix()
 	if _, err := d.db.Exec(
-		`UPDATE jobs SET status='skipped', updated_at=? WHERE run_id=? AND status='queued'`,
+		`UPDATE jobs SET status='skipped', message=CASE WHEN `+cancelled+` THEN 'cancelled' ELSE 'left alone by the rules' END, updated_at=?
+		 WHERE run_id=? AND status='queued'`,
 		now, runID,
 	); err != nil {
 		return fmt.Errorf("reconcile queued jobs: %w", err)
 	}
 	if _, err := d.db.Exec(
-		`UPDATE jobs SET status='failed', message='interrupted', updated_at=? WHERE run_id=? AND status='running'`,
+		`UPDATE jobs SET
+			status=CASE WHEN `+cancelled+` THEN 'skipped' ELSE 'failed' END,
+			message=CASE WHEN `+cancelled+` THEN 'cancelled' ELSE 'interrupted' END, updated_at=?
+		 WHERE run_id=? AND status='running'`,
 		now, runID,
 	); err != nil {
 		return fmt.Errorf("reconcile running jobs: %w", err)
@@ -480,7 +486,7 @@ func (d *DB) ClaimJob(runID, worker string, limit int) (path string, left bool, 
 // ReleaseClaim marks a file worker claimed but never processed as skipped.
 func (d *DB) ReleaseClaim(runID, worker string) error {
 	_, err := d.db.Exec(
-		`UPDATE jobs SET status='skipped', message='no rule matched', updated_at=?
+		`UPDATE jobs SET status='skipped', message='left alone by the rules', updated_at=?
 		 WHERE run_id=? AND claimed_by=? AND status='queued'`,
 		time.Now().Unix(), runID, worker,
 	)
