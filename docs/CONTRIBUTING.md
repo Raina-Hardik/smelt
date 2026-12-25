@@ -10,7 +10,7 @@ contribute code or documentation.
 
 | Tool | Minimum version | Purpose |
 |---|---|---|
-| Go | 1.26 | Build and test |
+| Go | 1.27 | Build and test |
 | ffmpeg + ffprobe | 4.4 | Runtime dependency for tests and manual testing |
 | git | 2.30 | Version control |
 | golangci-lint | 2.x | Linting (config is `.golangci.yml`, schema version 2) |

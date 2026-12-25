@@ -122,7 +122,7 @@ func (s *Server) triggerRun(runID string, p workflow.Program) error {
 	}
 
 	cmd := exec.Command("sh", scriptPath)
-	cmd.Env = append(os.Environ(), "SMELT_RUN_ID="+runID)
+	cmd.Env = append(withoutToken(os.Environ()), "SMELT_RUN_ID="+runID)
 	cmd.Stdout = lf
 	cmd.Stderr = lf
 	setSysProcAttr(cmd)

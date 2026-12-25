@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	_ "time/tzdata" // schedules honour TZ even in images without zoneinfo
 
 	"github.com/Raina-Hardik/smelt/internal/server"
@@ -24,6 +25,11 @@ expressions use the server's local time (set TZ to change it). Times missed
 while the server is down or the machine is asleep are skipped, and a program
 that is still running is not started again.
 
+Set SMELT_API_TOKEN (or --token-file) to require "Authorization: Bearer <token>"
+on every /api/ route except the health check. Listening beyond loopback needs a
+token. The connection itself is plain HTTP: use a TLS proxy or a VPN on networks
+you don't trust.
+
 API routes:
   GET    /api/health
   GET    /api/programs
@@ -41,7 +47,8 @@ API routes:
   GET    /openapi.yaml           the API contract (source of truth)
   GET    /docs                   interactive Scalar API reference`,
 	Example: `  smelt serve
-  smelt serve --addr 0.0.0.0:7700
+  SMELT_API_TOKEN=$(openssl rand -hex 32) smelt serve --addr 0.0.0.0:7700
+  smelt serve --addr 0.0.0.0:7700 --token-file /run/secrets/smelt-token
   smelt serve --max-files 2
   smelt serve --addr 127.0.0.1:7700 --scripts-dir /var/lib/smelt/scripts`,
 	RunE:         runServe,
@@ -49,12 +56,11 @@ API routes:
 }
 
 func init() {
-	// TODO(auth): the API has no authentication. Add JWT bearer-token auth and
-	// make a non-loopback --addr require it; the full plan is in
-	// internal/server/server.go (search "TODO(auth)").
 	serveCmd.Flags().String("addr", "127.0.0.1:7700", "listen address")
 	serveCmd.Flags().String("scripts-dir", "", "directory for rendered program scripts and run logs (default: scripts/ next to the history database)")
 	serveCmd.Flags().Int("max-files", 0, "files processed at once across all programs; 0 = no limit beyond each program's own workers")
+	serveCmd.Flags().String("token-file", "", "read the API token from this file instead of SMELT_API_TOKEN")
+	serveCmd.Flags().Bool("no-auth", false, "allow listening beyond loopback without a token; only for use behind an authenticating proxy")
 	rootCmd.AddCommand(serveCmd)
 }
 
@@ -62,7 +68,19 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	addr, _ := cmd.Flags().GetString("addr")
 	scriptsDir, _ := cmd.Flags().GetString("scripts-dir")
 
-	dbPath := viper.GetString("smelt.db")
+	token, err := apiToken(cmd)
+	if err != nil {
+		return exitErr(2, err)
+	}
+	noAuth, _ := cmd.Flags().GetBool("no-auth")
+	if err := server.CheckExposure(addr, token, noAuth); err != nil {
+		return exitErr(2, err)
+	}
+
+	dbPath, err := filepath.Abs(viper.GetString("smelt.db")) // scripts may run from another directory
+	if err != nil {
+		return err
+	}
 	database, err := openDB()
 	if err != nil {
 		return fmt.Errorf("open history db: %w", err)
@@ -85,9 +103,28 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	}
 
 	srv := server.New(database, scriptsDir, bin, dbPath)
+	srv.Token = token
 	srv.MaxFiles, _ = cmd.Flags().GetInt("max-files")
 	if srv.MaxFiles < 0 {
 		return exitErr(2, fmt.Errorf("--max-files must not be negative"))
 	}
 	return srv.Start(cmd.Context(), addr)
+}
+
+// apiToken reads the token from --token-file, else from the environment. It is
+// deliberately not a flag value: those are visible to every user in ps.
+func apiToken(cmd *cobra.Command) (string, error) {
+	path, _ := cmd.Flags().GetString("token-file")
+	if path == "" {
+		return os.Getenv(server.TokenEnv), nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read --token-file: %w", err)
+	}
+	token := strings.TrimSpace(string(b))
+	if token == "" {
+		return "", fmt.Errorf("--token-file %s is empty", path)
+	}
+	return token, nil
 }

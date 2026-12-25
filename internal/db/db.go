@@ -149,6 +149,10 @@ func dsn(path string) string {
 	for _, p := range connPragmas {
 		q.Add("_pragma", p)
 	}
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path // file:///C:/dir/h.db
+	}
 	u := url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}
 	return u.String()
 }
@@ -157,6 +161,10 @@ func dsn(path string) string {
 // concurrent reads during writes, and every pooled connection gets a busy
 // timeout so concurrent writers wait instead of failing.
 func Open(path string) (*DB, error) {
+	path, err := filepath.Abs(path) // in a file:// URI a relative path's first folder reads as a host
+	if err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}

@@ -1352,9 +1352,8 @@ smelt serve [flags]
 # Start on the default address
 smelt serve
 
-# Listen on all interfaces (e.g. inside a container). The API has no
-# authentication: publish the port on loopback only (-p 127.0.0.1:7700:7700)
-# or front it with an authenticating reverse proxy.
+# Listen on all interfaces, protected by a token
+export SMELT_API_TOKEN=$(openssl rand -hex 32)
 smelt serve --addr 0.0.0.0:7700
 
 # Never process more than two files at once, whatever the programs ask for
@@ -1376,6 +1375,11 @@ Programs with a schedule start on their own while the server is running. Cron
 expressions use the server's local time (set TZ to change it). Times missed
 while the server is down or the machine is asleep are skipped, and a program
 that is still running is not started again.
+
+Set SMELT_API_TOKEN (or --token-file) to require "Authorization: Bearer <token>"
+on every /api/ route except the health check. Listening beyond loopback needs a
+token. The connection itself is plain HTTP: use a TLS proxy or a VPN on networks
+you don't trust.
 
 API routes:
   GET    /api/health
@@ -1399,15 +1403,18 @@ Usage:
 
 Examples:
   smelt serve
-  smelt serve --addr 0.0.0.0:7700
+  SMELT_API_TOKEN=$(openssl rand -hex 32) smelt serve --addr 0.0.0.0:7700
+  smelt serve --addr 0.0.0.0:7700 --token-file /run/secrets/smelt-token
   smelt serve --max-files 2
   smelt serve --addr 127.0.0.1:7700 --scripts-dir /var/lib/smelt/scripts
 
 Flags:
-      --addr string          listen address (default "127.0.0.1:7700")
-  -h, --help[=true|false]    help for serve
-      --max-files int        files processed at once across all programs; 0 = no limit beyond each program's own workers
-      --scripts-dir string   directory for rendered program scripts and run logs (default: scripts/ next to the history database)
+      --addr string            listen address (default "127.0.0.1:7700")
+  -h, --help[=true|false]      help for serve
+      --max-files int          files processed at once across all programs; 0 = no limit beyond each program's own workers
+      --no-auth[=true|false]   allow listening beyond loopback without a token; only for use behind an authenticating proxy
+      --scripts-dir string     directory for rendered program scripts and run logs (default: scripts/ next to the history database)
+      --token-file string      read the API token from this file instead of SMELT_API_TOKEN
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
@@ -1422,7 +1429,9 @@ Global Flags:
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--addr` | string | `127.0.0.1:7700` | Address the server listens on. The API is unauthenticated; keep it on loopback or behind an authenticating proxy. |
+| `--addr` | string | `127.0.0.1:7700` | Address the server listens on. Listening beyond loopback requires a token (or `--no-auth`). |
+| `--token-file` | string | _(none)_ | Read the API token from this file instead of `SMELT_API_TOKEN`. At least 16 characters. |
+| `--no-auth` | bool | `false` | Allow listening beyond loopback without a token. Only for use behind an authenticating proxy. |
 | `--max-files` | int | `0` | Files processed at once across all programs. `0` means each program is limited only by its own `workers`. |
 | `--scripts-dir` | string | _(`scripts/` next to `--db`)_ | Directory where rendered program scripts and their `.log` files are written. |
 
@@ -1430,8 +1439,11 @@ Global Flags:
 
 All endpoints return `Content-Type: application/json`. Error bodies are `{"error": "..."}`.
 
-Security model: the API is unauthenticated, and programs it stores are rendered
-into shell scripts that run as the server's user. To keep that safe:
+Security model: programs are rendered into shell scripts that run as the
+server's user, so API access amounts to running commands on the machine. When a
+token is set, every `/api/` route except `/api/health` needs
+`Authorization: Bearer <token>` and answers `401` without it; the token is not
+passed on to the scripts. In addition,
 request bodies must be sent as `application/json` (`415` otherwise); program
 fields are validated (no control characters, actions limited to
 `transcode`/`check`/`skip`, action args limited to plain flag tokens such as
