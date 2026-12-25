@@ -1044,7 +1044,10 @@ Global Flags:
 Apply a smelt subcommand to a single file rather than scanning a directory.
 Typically called from a generated program script after `smelt match` selects the
 file. The `transcode` subcommand accepts every encode flag that `smelt transcode`
-does.
+does, and applies the same per-file checks: a file that is already up to date is
+skipped (`--force` overrides), and a Dolby Vision source is left untouched
+unless `--i-know-this-drops-hdr` is given. Both cases exit `0`; with `--run-id`
+the job is recorded as `skipped`.
 
 With `--run-id` (global), `do <file> transcode` heartbeats per-file progress
 into the history database. The job row must already exist — created by
@@ -1089,6 +1092,10 @@ Typically called from a generated program script body:
 Subcommands:
   transcode   transcode the file with the given encode flags
   check       run a health check on the file (exits 1 if corrupt)
+
+The transcode subcommand applies the same per-file checks as smelt transcode:
+an up-to-date file is skipped (see --force), and a Dolby Vision source is left
+untouched unless --i-know-this-drops-hdr is given. Both exit 0.
 
 Usage:
   smelt do <file> <subcommand> [flags]

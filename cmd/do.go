@@ -26,7 +26,11 @@ Typically called from a generated program script body:
 
 Subcommands:
   transcode   transcode the file with the given encode flags
-  check       run a health check on the file (exits 1 if corrupt)`,
+  check       run a health check on the file (exits 1 if corrupt)
+
+The transcode subcommand applies the same per-file checks as smelt transcode:
+an up-to-date file is skipped (see --force), and a Dolby Vision source is left
+untouched unless --i-know-this-drops-hdr is given. Both exit 0.`,
 	Example: `  smelt do movie.mkv transcode --codec h265 --crf 23 -y
   smelt do movie.mkv check`,
 	Args:         cobra.MinimumNArgs(2),
@@ -88,10 +92,19 @@ func doTranscode(cmd *cobra.Command, path string) error {
 		defer func() { _ = database.Close() }()
 	}
 
+	files, _, blocked := worker.Plan(cmd.Context(), []scanner.MediaFile{f}, cfg, database)
+	if blocked > 0 {
+		return nil // Plan already logged why; the file is left untouched
+	}
+	if len(files) == 0 {
+		log.Info().Str("file", path).Msg("skipped: up to date (use --force to re-transcode)")
+		return nil
+	}
+
 	runID := cfg.RunID
 	pool := worker.New(cfg, database)
 	if runID != "" && database != nil {
-		pool.RunTracked(cmd.Context(), []scanner.MediaFile{f}, runID,
+		pool.RunTracked(cmd.Context(), files, runID,
 			nil,
 			func(mf scanner.MediaFile, e error) {
 				if e != nil {
@@ -104,7 +117,7 @@ func doTranscode(cmd *cobra.Command, path string) error {
 		return nil
 	}
 
-	if err := pool.Run(cmd.Context(), []scanner.MediaFile{f}); err != nil {
+	if err := pool.Run(cmd.Context(), files); err != nil {
 		return exitErr(3, err)
 	}
 	return nil
