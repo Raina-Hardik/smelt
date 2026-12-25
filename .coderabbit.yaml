@@ -8,6 +8,9 @@ reviews:
     - "!api/gen.go"
     - "!internal/server/scalar.standalone.min.js"
     - "!go.sum"
+    - "!ui/dist/**"
+    - "!ui/package-lock.json"
+    - "!ui/src/api/schema.d.ts"
   path_instructions:
     - path: "cmd/**"
       instructions: >-

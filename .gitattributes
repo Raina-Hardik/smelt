@@ -1,0 +1,3 @@
+ui/dist/** linguist-generated -diff
+ui/src/api/schema.d.ts linguist-generated
+api/gen.go linguist-generated

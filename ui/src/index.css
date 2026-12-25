@@ -1,0 +1,105 @@
+@import "tailwindcss" source(none);
+@import "@fontsource-variable/archivo";
+/* Only our own files, so the committed build is the same on every machine. */
+@source "./**/*.{ts,tsx}";
+
+/* Steel runs through these colours as it is heated for tempering. They carry
+   progress, and nothing else in the interface uses them. */
+:root {
+  --straw: #e0bd62;
+  --bronze: #b8733a;
+  --violet: #80477c;
+  --blue: #2c5c8f;
+  --temper: linear-gradient(90deg, var(--straw), var(--bronze) 35%, var(--violet) 65%, var(--blue));
+
+  --background: #eef1f3;
+  --foreground: #1a2329;
+  --card: #ffffff;
+  --muted: #e2e7ea;
+  --muted-foreground: #55636c;
+  --border: #d0d8dd;
+  --input: #b4c0c7;
+  --primary: #2c5c8f;
+  --primary-foreground: #ffffff;
+  --accent: #dfe7ee;
+  --destructive: #b3261e;
+  --ring: #2c5c8f;
+  --radius: 0.375rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --blue: #5b93cc;
+    --violet: #a262a0;
+    --background: #1c2429;
+    --foreground: #e4eaed;
+    --card: #252f35;
+    --muted: #323e45;
+    --muted-foreground: #a3b1b9;
+    --border: #3a474f;
+    --input: #56656e;
+    --primary: #8fbce8;
+    --primary-foreground: #14202b;
+    --accent: #33434f;
+    --destructive: #f0857c;
+    --ring: #8fbce8;
+  }
+}
+
+@theme inline {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+}
+
+@layer base {
+  :root {
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+  }
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  h1 {
+    @apply text-2xl font-semibold;
+    text-wrap: balance;
+  }
+  h2 {
+    @apply text-lg font-semibold;
+  }
+  a:focus-visible,
+  summary:focus-visible {
+    @apply rounded-sm outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
