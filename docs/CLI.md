@@ -1332,8 +1332,8 @@ Global Flags:
 
 Start the smelt HTTP API server. Stores programs in the history database,
 renders them to shell scripts on demand, and executes them as background
-subprocesses with `SMELT_RUN_ID` set so the dashboard can track runs in real
-time. The WebUI connects to this server — it is not embedded in the binary.
+subprocesses with `SMELT_RUN_ID` set. The dashboard is built into the binary:
+open the listen address in a browser.
 
 The API is spec-first: `api/openapi.yaml` is the contract, and the routing and
 JSON models below are generated from it (`oapi-codegen`) so the server cannot
@@ -1368,8 +1368,9 @@ smelt serve --addr 127.0.0.1:7700 --scripts-dir /var/lib/smelt/scripts
 ```
 Start the smelt HTTP API server. Stores programs in the history database,
 renders them to shell scripts on demand, and executes them as background
-subprocesses with SMELT_RUN_ID set. The dashboard WebUI connects to this server
-to manage programs, trigger runs, and watch live progress.
+subprocesses with SMELT_RUN_ID set. Open the listen
+address in a browser for the dashboard: live progress, programs, run history
+and logs.
 
 Programs with a schedule start on their own while the server is running. Cron
 expressions use the server's local time (set TZ to change it). Times missed
@@ -1397,6 +1398,7 @@ API routes:
   GET    /api/stats              (space saved, totals)
   GET    /openapi.yaml           the API contract (source of truth)
   GET    /docs                   interactive Scalar API reference
+  GET    /                       the dashboard
 
 Usage:
   smelt serve [flags]
@@ -1459,6 +1461,7 @@ prose.
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/openapi.yaml` | The raw OpenAPI 3 contract. |
+| `GET` | `/` | The dashboard. Its files hold no data and need no token; it asks for the token and sends it with each API request. |
 | `GET` | `/docs` | Interactive Scalar API reference, rendered from the served spec. |
 
 #### Programs

@@ -17,8 +17,9 @@ var serveCmd = &cobra.Command{
 	Short: "Start the smelt HTTP API server",
 	Long: `Start the smelt HTTP API server. Stores programs in the history database,
 renders them to shell scripts on demand, and executes them as background
-subprocesses with SMELT_RUN_ID set. The dashboard WebUI connects to this server
-to manage programs, trigger runs, and watch live progress.
+subprocesses with SMELT_RUN_ID set. Open the listen
+address in a browser for the dashboard: live progress, programs, run history
+and logs.
 
 Programs with a schedule start on their own while the server is running. Cron
 expressions use the server's local time (set TZ to change it). Times missed
@@ -45,7 +46,8 @@ API routes:
   DELETE /api/runs/{id}          (cancel: SIGTERM to subprocess)
   GET    /api/stats              (space saved, totals)
   GET    /openapi.yaml           the API contract (source of truth)
-  GET    /docs                   interactive Scalar API reference`,
+  GET    /docs                   interactive Scalar API reference
+  GET    /                       the dashboard`,
 	Example: `  smelt serve
   SMELT_API_TOKEN=$(openssl rand -hex 32) smelt serve --addr 0.0.0.0:7700
   smelt serve --addr 0.0.0.0:7700 --token-file /run/secrets/smelt-token

@@ -65,6 +65,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /openapi.yaml", handleSpec)
 	registerDocs(mux)
+	registerUI(mux)
 
 	return mux
 }
