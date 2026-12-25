@@ -62,6 +62,10 @@ generate:
 docs-help:
     go test ./cmd -run TestCLIDocMatchesHelp -update-docs
 
+# Rebuild the dashboard embedded in smelt serve (needs Node 22 or later).
+ui:
+    cd ui && npm ci --no-audit --no-fund && npm run lint && npm test && npm run build
+
 # Fail if generated server code is stale relative to api/openapi.yaml.
 generate-check: generate
     git diff --exit-code -- api/

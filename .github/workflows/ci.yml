@@ -57,6 +57,29 @@ jobs:
           go generate ./...
           git diff --exit-code -- api/
 
+  ui:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Check the committed dashboard is up to date
+        run: |
+          git add -A .
+          git diff --cached --exit-code --stat -- .
+
   vuln:
     permissions:
       contents: read
@@ -71,7 +94,7 @@ jobs:
 
   release-create:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, lint, integration, vuln]
+    needs: [test, lint, integration, vuln, ui]
     permissions:
       contents: write
     runs-on: ubuntu-latest
