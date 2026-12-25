@@ -3,8 +3,8 @@ services:
     image: ghcr.io/raina-hardik/smelt:latest
     command: serve --addr 0.0.0.0:7700 --db /data/history.db --scripts-dir /data/scripts
     ports:
-      # Published on the host loopback only: the API has no authentication.
-      # Put an authenticating reverse proxy in front before exposing it.
+      # Published on the host loopback only. To open the dashboard from other
+      # devices, change this to "7700:7700"; the token below still protects it.
       - "127.0.0.1:7700:7700"
     volumes:
       - ./data:/data
@@ -17,6 +17,8 @@ services:
     # Program schedules use this timezone (default UTC).
     environment:
       TZ: ${TZ:-UTC}
+      # Put SMELT_API_TOKEN=<output of: openssl rand -hex 32> in a .env file.
+      SMELT_API_TOKEN: ${SMELT_API_TOKEN:?set SMELT_API_TOKEN in .env (openssl rand -hex 32)}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7700/api/health"]

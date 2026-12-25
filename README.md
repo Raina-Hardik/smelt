@@ -36,7 +36,7 @@ everything — fast, observable, and cancellable.
 
 | Dependency | Minimum |
 |---|---|
-| Go | 1.26 |
+| Go | 1.27 |
 | ffmpeg | 4.4 |
 | ffprobe | 4.4 (bundled with ffmpeg) |
 
@@ -126,16 +126,18 @@ docker run --rm -v /mnt/media:/media ghcr.io/raina-hardik/smelt:latest \
 # Run smelt serve for the dashboard WebUI: publish the port, and persist the
 # history DB and rendered program scripts outside the container
 docker run -d --name smelt-serve -p 127.0.0.1:7700:7700 \
+    -e SMELT_API_TOKEN="$(openssl rand -hex 32 | tee smelt-token)" \
     -v smelt-data:/data \
     ghcr.io/raina-hardik/smelt:latest \
     serve --addr 0.0.0.0:7700 --db /data/history.db --scripts-dir /data/scripts
 ```
 
-**`smelt serve` has no authentication.** Anyone who can reach the port can
-create and run programs, which execute as the user running the server. Keep it
-on loopback (the default, and `-p 127.0.0.1:...` above) and put an
-authenticating reverse proxy in front of it if it must be reachable from other
-machines. Requests that carry a cross-site `Origin`, or a non-loopback `Host`
+**Protect `smelt serve` with a token.** Anyone who can use the API can create
+and run programs, which execute as the user running the server. Set
+`SMELT_API_TOKEN` (or `--token-file`) and clients must send
+`Authorization: Bearer <token>`; without one, the server only listens on
+loopback. Traffic is plain HTTP, so use a TLS proxy or a VPN on networks you
+don't trust. Requests that carry a cross-site `Origin`, or a non-loopback `Host`
 while bound to loopback, are refused, and request bodies must be
 `application/json`.
 

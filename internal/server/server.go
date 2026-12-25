@@ -30,6 +30,8 @@ var _ api.ServerInterface = (*Server)(nil)
 type Server struct {
 	// MaxFiles caps the files in progress across all program runs; 0 = no limit.
 	MaxFiles int
+	// Token, when set, is required as a bearer token on every /api/ route.
+	Token string
 
 	db         *db.DB
 	scriptsDir string
@@ -81,11 +83,13 @@ func handleSpec(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) Start(ctx context.Context, addr string) error {
 	httpServer := &http.Server{
 		Addr:              addr,
-		Handler:           guard(s.Handler(), addr),
+		Handler:           guard(requireToken(s.Handler(), s.Token), addr),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	warnIfExposed(log.Logger, addr)
+	if s.Token == "" {
+		warnIfExposed(log.Logger, addr)
+	}
 
 	if err := s.recoverRuns(); err != nil {
 		return fmt.Errorf("recover interrupted runs: %w", err)
@@ -116,39 +120,7 @@ func (s *Server) Start(ctx context.Context, addr string) error {
 	}
 }
 
-// TODO(auth): add real authentication (JWT bearer tokens) to the API.
-//
-// The API is unauthenticated today. It relies on being bound to loopback (the
-// default) or fronted by an authenticating reverse proxy, and anyone who can
-// reach the port can create and run programs, which execute as the server's
-// user. guard() below only stops *browser-driven* attacks (CSRF, DNS
-// rebinding); it does nothing against a client that can open a socket.
-//
-// Plan:
-//   - Verify "Authorization: Bearer <jwt>" in a middleware layered after
-//     guard(), on every /api/ route. Check signature, exp, nbf, iss and aud, and
-//     pin the accepted algorithm(s): reject "none" and any alg/key-type
-//     confusion. Leave /api/health open for container healthchecks.
-//   - Key material comes from config/env, never a default: a shared secret for
-//     HS256 (e.g. SMELT_JWT_SECRET, plus a matching config.yaml key) or a
-//     public key file for EdDSA/RS256. Refuse to start on a non-loopback
-//     --addr without one, instead of only warning (see the warning in Start).
-//   - Scopes: at least read vs. write. Creating, updating, running and
-//     cancelling programs is RCE-equivalent, so a dashboard that only needs to
-//     look must be able to hold a token that cannot do those.
-//   - `smelt token` subcommand to mint tokens (sub, scope, ttl); document
-//     rotation and revocation (short ttl + key rotation is enough to start).
-//   - Declare the bearerAuth security scheme in api/openapi.yaml and regenerate
-//     api/gen.go (spec-first); answer 401 + WWW-Authenticate for missing or bad
-//     tokens and 403 for insufficient scope.
-//   - Tests: missing, expired, not-yet-valid, forged, wrong-alg and "none"
-//     tokens; scope enforcement per route; health stays open; the Origin and
-//     Host checks in guard() still apply on top.
-//
-// Until then the README, docs/CLI.md and docker-compose.yml all say plainly
-// that the API has no authentication.
-
-// guard protects the unauthenticated API from being driven by a web page the
+// guard protects the API from being driven by a web page the
 // operator happens to visit:
 //
 //   - A request carrying an Origin header whose host differs from the Host
@@ -158,8 +130,7 @@ func (s *Server) Start(ctx context.Context, addr string) error {
 //     loopback host, which defeats DNS rebinding (an attacker's domain
 //     resolving to 127.0.0.1 still arrives with the attacker's Host).
 //
-// The API has no authentication of its own: bind it to loopback, or put it
-// behind an authenticating reverse proxy.
+// It complements requireToken: a server on loopback may run without a token.
 func guard(next http.Handler, addr string) http.Handler {
 	loopbackOnly := isLoopbackAddr(addr)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -178,8 +149,8 @@ func guard(next http.Handler, addr string) http.Handler {
 	})
 }
 
-// warnIfExposed logs a loud warning when the (unauthenticated) API listens
-// beyond loopback. It takes its logger as a parameter so it can be tested
+// warnIfExposed logs a loud warning when an API without a token listens
+// beyond loopback (--no-auth). It takes its logger as a parameter so it can be tested
 // without touching the process-wide logger.
 func warnIfExposed(l zerolog.Logger, addr string) {
 	if isLoopbackAddr(addr) {

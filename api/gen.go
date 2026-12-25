@@ -242,6 +242,9 @@ type InternalError = Error
 // NotFound defines model for NotFound.
 type NotFound = Error
 
+// Unauthorized defines model for Unauthorized.
+type Unauthorized = Error
+
 // ListRunsParams defines parameters for ListRuns.
 type ListRunsParams struct {
 	Limit  *int                  `form:"limit,omitempty" json:"limit,omitempty"`
