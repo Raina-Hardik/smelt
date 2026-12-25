@@ -47,8 +47,10 @@ type Config struct {
 	ChunkDuration    time.Duration // --chunk-duration: split sources into time ranges of ~this length (0 = off)
 	ChunkCooldown    time.Duration // --chunk-cooldown: pause between consecutive segments
 
-	SubtitleMode string // "copy" (default) | "drop"
-	DBPath       string // path to the SQLite history database; "" disables the DB
+	AudioLangs   []string // --audio-lang: keep only audio in these languages (empty = all)
+	SubLangs     []string // --sub-lang: keep only subtitles in these languages (empty = all)
+	SubtitleMode string   // "copy" (default) | "drop"
+	DBPath       string   // path to the SQLite history database; "" disables the DB
 
 	// CLI-only flags (not in config.yaml)
 	DryRun    bool
@@ -150,6 +152,8 @@ func Load() *Config {
 		ChunkCooldown: viper.GetDuration("transcode.chunk_cooldown"),
 
 		SubtitleMode: viper.GetString("transcode.subs"),
+		AudioLangs:   getStringSlice("transcode.audio_lang"),
+		SubLangs:     getStringSlice("transcode.sub_lang"),
 		DBPath:       viper.GetString("smelt.db"),
 
 		DryRun:    viper.GetBool("transcode.dry_run"),
@@ -235,6 +239,11 @@ func (c *Config) Validate() error {
 	}
 	if c.AudioCodec != "" && !ffmpeg.IsKnownAudioCodec(c.AudioCodec) { // "" == copy (Load defaults it)
 		return fmt.Errorf("unknown --audio-codec %q; valid: %s", c.AudioCodec, strings.Join(ffmpeg.KnownAudioCodecs(), ", "))
+	}
+	for _, l := range append(append([]string{}, c.AudioLangs...), c.SubLangs...) {
+		if _, err := ffmpeg.NormalizeLang(l); err != nil {
+			return fmt.Errorf("--audio-lang/--sub-lang: %w", err)
+		}
 	}
 	switch strings.ToLower(c.SubtitleMode) {
 	case "", "copy", "drop":

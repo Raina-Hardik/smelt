@@ -91,8 +91,10 @@ func (e ListRunsParamsStatus) Valid() bool {
 type Action = workflow.Action
 
 // Cond A single per-file condition. Not every field/op combination is valid:
-// string fields (codec, audio, ext) accept only eq/ne; numeric fields
-// (height, width, bitrate, duration) accept the full comparison set.
+// codec, audio, ext, hdr, audio-lang and sub-lang accept eq/ne; height
+// accepts gt/lt/ge/le; depth accepts eq/gt/lt; width, bitrate (kbps),
+// duration (seconds) and size (e.g. 700MB, 5GB) accept gt/lt.
+// hdr is one of sdr, hdr10, hlg, dv.
 type Cond = workflow.Cond
 
 // Error defines model for Error.

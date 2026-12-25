@@ -24,7 +24,8 @@ Two modes:
 
     [when <field> <op> <value> [and ...]] do <action> [flags]
 
-  Fields: codec, audio, height, width, bitrate, duration, ext
+  Fields: codec, audio, height, width, bitrate, duration, ext, size, depth,
+          hdr, audio-lang, sub-lang
   Ops:    eq, ne, gt, lt, ge, le
   Actions: transcode [flags] | check | skip
 

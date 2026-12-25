@@ -221,6 +221,10 @@ Omit the `when` clause for a catch-all rule that matches every file.
 | `audio` | First audio codec (e.g. `aac`, `opus`, `ac3`) |
 | `ext` | File extension without leading dot (e.g. `mkv`) |
 | `duration` | Duration in seconds |
+| `size` | File size, e.g. `700MB`, `5GB`, `1.5GiB` |
+| `depth` | Video bit depth (`8`, `10`, `12`) |
+| `hdr` | Dynamic range: `sdr`, `hdr10` (includes HDR10+), `hlg` or `dv` (Dolby Vision) |
+| `audio-lang` / `sub-lang` | Language of any audio / subtitle track (`eng`, `en`, `jpn`). `ne` means no track is tagged with it |
 
 ### Operators
 
@@ -239,9 +243,10 @@ per field:
 
 | Field | Valid operators |
 |---|---|
-| `codec`, `audio`, `ext` | `eq`, `ne` |
+| `codec`, `audio`, `ext`, `hdr`, `audio-lang`, `sub-lang` | `eq`, `ne` |
 | `height` | `gt`, `lt`, `ge`, `le` |
-| `width`, `bitrate`, `duration` | `gt`, `lt` |
+| `width`, `bitrate`, `duration`, `size` | `gt`, `lt` |
+| `depth` | `eq`, `gt`, `lt` |
 
 The rule parser enforces this at `smelt workflow` render time — a rule like
 `when width le 1920 do ...` is rejected immediately with `operator "le" not
