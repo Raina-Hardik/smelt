@@ -9,7 +9,10 @@ import (
 )
 
 // Cond is a single file-level predicate.
-// Field: codec | audio | ext | height | width | bitrate | duration
+// Field: codec | audio | ext | height | width | bitrate | duration | size |
+//
+//	depth | hdr | audio-lang | sub-lang
+//
 // Op:    eq | ne | gt | lt | ge | le
 //
 //	(codec/audio/ext support eq/ne; numeric fields support all six)
@@ -301,6 +304,9 @@ func parseRuleLine(line string) (Rule, error) {
 			if err := validateFieldOp(fields[0], fields[1]); err != nil {
 				return Rule{}, fmt.Errorf("condition %q: %w", part, err)
 			}
+			if err := validateValue(fields[0], fields[2]); err != nil {
+				return Rule{}, fmt.Errorf("condition %q: %w", part, err)
+			}
 			r.When = append(r.When, Cond{Field: fields[0], Op: fields[1], Value: fields[2]})
 		}
 		line = "do " + rest[doIdx+4:]
@@ -346,6 +352,12 @@ var validFieldOps = map[string]map[string]bool{
 	"width":    {"gt": true, "lt": true},
 	"bitrate":  {"gt": true, "lt": true},
 	"duration": {"gt": true, "lt": true},
+	"size":     {"gt": true, "lt": true},
+	"depth":    {"eq": true, "gt": true, "lt": true},
+	"hdr":      {"eq": true, "ne": true},
+
+	"audio-lang": {"eq": true, "ne": true},
+	"sub-lang":   {"eq": true, "ne": true},
 }
 
 // ValidateRule rejects a Rule containing any field/operator combination
@@ -356,6 +368,9 @@ func ValidateRule(r Rule) error {
 	for _, c := range r.When {
 		if err := validateFieldOp(c.Field, c.Op); err != nil {
 			return fmt.Errorf("condition %q: %w", c.Field+" "+c.Op+" "+c.Value, err)
+		}
+		if err := validateValue(c.Field, c.Value); err != nil {
+			return err
 		}
 	}
 	return nil

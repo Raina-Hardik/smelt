@@ -40,6 +40,8 @@ transcode:
   audio_codec: copy           # string   — copy | aac | opus | mp3 | ac3 | flac
   audio_bitrate: ""           # string   — e.g. 192k; only when re-encoding audio
   subs: copy                  # string   — copy | drop (subtitle stream handling)
+  audio_lang: []              # list     — keep only audio in these languages (empty = all)
+  sub_lang: []                # list     — keep only subtitles in these languages (empty = all)
   inplace: false              # bool     — replace original after successful transcode
   skip_hardlinked: false      # bool     — with inplace, skip hardlinked files
   skip_source_codecs: []      # []string — skip files already in these codecs (e.g. [av1])
@@ -449,6 +451,24 @@ MP4 muxer — use `subs: drop` to avoid mux errors.
 ```yaml
 transcode:
   subs: copy
+```
+
+#### `transcode.audio_lang` / `transcode.sub_lang`
+
+Keep only audio or subtitle tracks in the listed languages. Two- and
+three-letter codes both work. Untagged tracks are kept, and if no audio track
+matches, all audio is kept.
+
+| | |
+|---|---|
+| Type | list of strings |
+| Default | `[]` (keep all) |
+| CLI flag | `--audio-lang`, `--sub-lang` |
+
+```yaml
+transcode:
+  audio_lang: [eng, jpn]
+  sub_lang: [eng]
 ```
 
 #### `transcode.skip_source_codecs`

@@ -342,6 +342,9 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 	}
 	attrs := p.decideDecode(ctx, f.Path, &spec)
 	p.applyHDR(ctx, f.Path, &spec)
+	if err = p.selectTracks(ctx, f.Path, &spec); err != nil {
+		return err
+	}
 	p.checkChunkable(&spec)
 
 	start := time.Now()
@@ -466,6 +469,31 @@ func (p *Pool) applyHDR(ctx context.Context, path string, spec *ffmpeg.EncodeSpe
 		return
 	}
 	log.Info().Str("file", path).Str("transfer", hdr.ColorTransfer).Bool("static_metadata", hdr.HasStaticMetadata()).Msg("HDR source: preserving colour tags and metadata")
+}
+
+// selectTracks narrows spec to the languages asked for. Audio falls back to
+// every track when none matches, so a mislabelled file never comes out silent.
+// A failed probe is an error: guessing could drop tracks the user wanted.
+func (p *Pool) selectTracks(ctx context.Context, path string, spec *ffmpeg.EncodeSpec) error {
+	if len(p.cfg.AudioLangs) == 0 && len(p.cfg.SubLangs) == 0 {
+		return nil
+	}
+	tracks, err := ffmpeg.ProbeTracks(ctx, path)
+	if err != nil {
+		return fmt.Errorf("probe track languages of %s: %w", path, err)
+	}
+	if len(p.cfg.AudioLangs) > 0 {
+		keep, matched := ffmpeg.SelectTracks(tracks.Audio, p.cfg.AudioLangs)
+		if matched {
+			spec.AudioTracks = keep
+		} else if len(tracks.Audio) > 0 {
+			log.Warn().Str("file", path).Strs("audio_lang", p.cfg.AudioLangs).Msg("no audio track in the requested language; keeping all audio")
+		}
+	}
+	if len(p.cfg.SubLangs) > 0 {
+		spec.SubTracks, _ = ffmpeg.SelectTracks(tracks.Subs, p.cfg.SubLangs)
+	}
+	return nil
 }
 
 // decideDecode settles the per-file video pipeline on spec: bit-depth routing

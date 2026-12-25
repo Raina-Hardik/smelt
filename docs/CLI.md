@@ -137,6 +137,7 @@ Examples:
 Flags:
       --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
       --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
       --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
@@ -157,6 +158,7 @@ Flags:
       --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
       --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
       --src string                           source directory to scan (default ".")
+      --sub-lang strings                     keep only subtitle tracks in these languages, e.g. eng; untagged tracks are kept (default: keep all)
       --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
       --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
       --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
@@ -197,6 +199,8 @@ Global Flags:
 | `--skip-source-codec` | stringArray | _(none)_ | Skip files whose current video codec matches any entry in this list. Repeatable. Useful for protecting already-optimal files (e.g. `--skip-source-codec av1` never downgrades AV1). |
 | `--src` | string | `.` | Root directory to scan recursively for media files. |
 | `--subs` | string | `copy` | Subtitle stream handling. `copy` preserves all subtitle tracks; `drop` strips all subtitle streams from the output (`-sn`). |
+| `--audio-lang` | strings | _(all)_ | Keep only audio tracks in these languages (`eng,jpn`; two- and three-letter codes both work). Untagged tracks are kept. If no track matches, all audio is kept and a warning is logged. With `--inplace`, the dropped tracks are gone for good. |
+| `--sub-lang` | strings | _(all)_ | Keep only subtitle tracks in these languages. Untagged tracks are kept; if none matches, tagged subtitles are all dropped. `--subs drop` wins over this. |
 | `--suffix` | string | `.smelt` | Filename suffix for outputs written alongside the source (`<name><suffix><ext>`). Ignored for `--inplace` and `--output-dir`. |
 | `--to` | string | _(keep source)_ | Target output container/format, e.g. `mp4`, `mkv`, `webm`. Changes only the container (extension/muxer), not the codec. For mp4 it adds `+faststart` and tags HEVC as `hvc1`. Mutually exclusive with `--inplace`. |
 | `--workers` | int | `0` | Maximum number of simultaneous ffmpeg processes. `0` means `runtime.NumCPU()`. Note this only bounds *how many files* run concurrently — it has no effect on a single large file, where one ffmpeg process is free to use all available cores/threads on both decode and encode. For a lone huge source, use `--decode-threads`, `--preset`, or an OS-level throttle (see [Running politely on constrained hardware](../README.md#running-politely-on-constrained-hardware)). |
@@ -377,6 +381,7 @@ Examples:
 Flags:
       --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
       --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
       --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
@@ -400,6 +405,7 @@ Flags:
       --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
       --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
       --src string                           source directory to scan (default ".")
+      --sub-lang strings                     keep only subtitle tracks in these languages, e.g. eng; untagged tracks are kept (default: keep all)
       --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
       --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
       --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
@@ -482,6 +488,7 @@ Usage:
 Flags:
       --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
       --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
       --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
@@ -501,6 +508,7 @@ Flags:
       --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
       --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
       --src string                           source directory to scan (default ".")
+      --sub-lang strings                     keep only subtitle tracks in these languages, e.g. eng; untagged tracks are kept (default: keep all)
       --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
       --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
       --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
@@ -745,6 +753,10 @@ In simple mode, all `smelt transcode` flags are also accepted.
 | `bitrate` | Overall bitrate in kbps |
 | `duration` | Duration in seconds |
 | `ext` | File extension without dot (`mkv`, `mp4`) |
+| `size` | File size, e.g. `700MB`, `5GB`, `1.5GiB` |
+| `depth` | Video bit depth (`8`, `10`, `12`) |
+| `hdr` | Dynamic range: `sdr`, `hdr10` (includes HDR10+), `hlg` or `dv` (Dolby Vision) |
+| `audio-lang` / `sub-lang` | Language of any audio / subtitle track (`eng`, `en`, `jpn`). `ne` means no track is tagged with it |
 
 Ops: `eq`, `ne`, `gt`, `lt`, `ge`, `le`. Actions: `transcode [flags]`, `check`, `skip`.
 
@@ -776,7 +788,8 @@ Two modes:
 
     [when <field> <op> <value> [and ...]] do <action> [flags]
 
-  Fields: codec, audio, height, width, bitrate, duration, ext
+  Fields: codec, audio, height, width, bitrate, duration, ext, size, depth,
+          hdr, audio-lang, sub-lang
   Ops:    eq, ne, gt, lt, ge, le
   Actions: transcode [flags] | check | skip
 
@@ -806,6 +819,7 @@ Examples:
 Flags:
       --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
       --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
       --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
@@ -829,6 +843,7 @@ Flags:
       --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
       --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
       --src string                           source directory to scan (default ".")
+      --sub-lang strings                     keep only subtitle tracks in these languages, e.g. eng; untagged tracks are kept (default: keep all)
       --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
       --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
       --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
@@ -1006,6 +1021,19 @@ Duration conditions:
   --duration-gt N     duration greater than N seconds
   --duration-lt N     duration less than N seconds
 
+Size, colour and language conditions:
+  --size-gt SIZE      file larger than SIZE (e.g. 700MB, 5GB, 1.5GiB)
+  --size-lt SIZE      file smaller than SIZE
+  --depth-eq N        video bit depth equals N (8, 10, 12)
+  --depth-gt N        video bit depth greater than N
+  --depth-lt N        video bit depth less than N
+  --hdr-eq KIND       dynamic range is KIND: sdr, hdr10, hlg or dv (Dolby Vision)
+  --hdr-ne KIND       dynamic range is not KIND (--hdr-ne sdr matches any HDR)
+  --audio-lang-eq L   an audio track is in language L (e.g. eng, en, jpn)
+  --audio-lang-ne L   no audio track is tagged with language L
+  --sub-lang-eq L     a subtitle track is in language L
+  --sub-lang-ne L     no subtitle track is tagged with language L
+
 Usage:
   smelt match <file> [flags]
 
@@ -1016,23 +1044,34 @@ Examples:
   smelt match clip.mp4 --duration-lt 60
 
 Flags:
-      --audio-eq string     first audio codec equals
-      --audio-ne string     first audio codec does not equal
-      --bitrate-gt int      overall bitrate > N kbps
-      --bitrate-lt int      overall bitrate < N kbps
-      --codec-eq string     video codec equals
-      --codec-ne string     video codec does not equal
-      --duration-gt float   duration > N seconds
-      --duration-lt float   duration < N seconds
-      --ext-eq string       file extension equals (without dot)
-      --ext-ne string       file extension does not equal
-      --height-ge int       height >= N
-      --height-gt int       height greater than N
-      --height-le int       height <= N
-      --height-lt int       height less than N
-  -h, --help[=true|false]   help for match
-      --width-gt int        width greater than N
-      --width-lt int        width less than N
+      --audio-eq string        first audio codec equals
+      --audio-lang-eq string   an audio track is in this language
+      --audio-lang-ne string   no audio track is tagged with this language
+      --audio-ne string        first audio codec does not equal
+      --bitrate-gt int         overall bitrate > N kbps
+      --bitrate-lt int         overall bitrate < N kbps
+      --codec-eq string        video codec equals
+      --codec-ne string        video codec does not equal
+      --depth-eq int           video bit depth equals N
+      --depth-gt int           video bit depth > N
+      --depth-lt int           video bit depth < N
+      --duration-gt float      duration > N seconds
+      --duration-lt float      duration < N seconds
+      --ext-eq string          file extension equals (without dot)
+      --ext-ne string          file extension does not equal
+      --hdr-eq string          dynamic range is sdr|hdr10|hlg|dv
+      --hdr-ne string          dynamic range is not sdr|hdr10|hlg|dv
+      --height-ge int          height >= N
+      --height-gt int          height greater than N
+      --height-le int          height <= N
+      --height-lt int          height less than N
+  -h, --help[=true|false]      help for match
+      --size-gt string         file size > SIZE, e.g. 5GB
+      --size-lt string         file size < SIZE, e.g. 700MB
+      --sub-lang-eq string     a subtitle track is in this language
+      --sub-lang-ne string     no subtitle track is tagged with this language
+      --width-gt int           width greater than N
+      --width-lt int           width less than N
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
@@ -1121,6 +1160,7 @@ Examples:
 Flags:
       --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
       --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
       --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
@@ -1138,6 +1178,7 @@ Flags:
       --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
       --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
       --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
+      --sub-lang strings                     keep only subtitle tracks in these languages, e.g. eng; untagged tracks are kept (default: keep all)
       --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
       --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
       --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
@@ -1443,7 +1484,7 @@ is how many files the program processes at once.
 }
 ```
 
-Rule fields match the manifest syntax: `field` ∈ `codec|audio|height|width|bitrate|duration|ext`, `op` ∈ `eq|ne|gt|lt|ge|le`, `cmd` ∈ `transcode|check|skip`.
+Rule fields match the manifest syntax: `field` ∈ `codec|audio|height|width|bitrate|duration|ext|size|depth|hdr|audio-lang|sub-lang`, `op` ∈ `eq|ne|gt|lt|ge|le`, `cmd` ∈ `transcode|check|skip`.
 
 #### Runs
 

@@ -38,6 +38,8 @@ type EncodeSpec struct {
 	AudioCodec    string   // audio codec alias (aac|opus|…) or "copy"/"" to stream-copy
 	AudioBitrate  string   // e.g. "192k"; applied only when re-encoding audio
 	SubtitleMode  string   // "copy" (default) | "drop"; controls subtitle stream handling
+	AudioTracks   []int    // audio streams to keep, by position; nil = all
+	SubTracks     []int    // subtitle streams to keep, by position; nil = all, empty = none
 	DecodeThreads int      // 0 = ffmpeg default; caps the decoder's thread count (pre -i, unlike --ffmpeg-arg)
 	ExtraArgs     []string // raw passthrough args (--ffmpeg-arg / profile extra_args)
 
@@ -211,12 +213,12 @@ func buildArgs(src, dst string, spec EncodeSpec) []string {
 func streamMapArgs(spec EncodeSpec) []string {
 	args := []string{
 		"-map", "0:v:0", // primary video stream only (avoids multi-video-stream edge cases)
-		"-map", "0:a?", // all audio streams (preserves multi-track/multi-lang); optional so audio-less sources encode
 	}
+	args = append(args, trackMaps(0, "a", spec.AudioTracks)...) // default: all; optional so audio-less sources encode
 	if strings.EqualFold(spec.SubtitleMode, "drop") {
 		args = append(args, "-sn")
 	} else {
-		args = append(args, "-map", "0:s?", "-c:s", "copy") // optional: no error if no sub streams
+		args = append(append(args, trackMaps(0, "s", spec.SubTracks)...), "-c:s", "copy")
 	}
 	return args
 }

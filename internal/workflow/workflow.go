@@ -92,6 +92,12 @@ func TranscodeArgs(cfg *config.Config) []string {
 	if cfg.SubtitleMode != "" && cfg.SubtitleMode != "copy" {
 		args = append(args, flag("--subs", cfg.SubtitleMode))
 	}
+	if len(cfg.AudioLangs) > 0 {
+		args = append(args, flag("--audio-lang", strings.Join(cfg.AudioLangs, ",")))
+	}
+	if len(cfg.SubLangs) > 0 {
+		args = append(args, flag("--sub-lang", strings.Join(cfg.SubLangs, ",")))
+	}
 	if cfg.Container != "" {
 		args = append(args, flag("--to", cfg.Container))
 	}

@@ -369,13 +369,13 @@ func joinArgs(list, src, dst string, vstart time.Duration, spec EncodeSpec) []st
 		"-i", src,
 		"-map_metadata", "1", "-map_chapters", "1",
 		"-map", "0:v:0", "-c:v", "copy",
-		"-map", "1:a?",
 	)
+	args = append(args, trackMaps(1, "a", spec.AudioTracks)...)
 	args = append(args, audioArgs(spec)...)
 	if strings.EqualFold(spec.SubtitleMode, "drop") {
 		args = append(args, "-sn")
 	} else {
-		args = append(args, "-map", "1:s?", "-c:s", "copy")
+		args = append(append(args, trackMaps(1, "s", spec.SubTracks)...), "-c:s", "copy")
 	}
 	args = append(args, containerArgs(spec)...)
 	// Container, metadata and audio arguments belong to the final mux. They

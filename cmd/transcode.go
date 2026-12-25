@@ -231,6 +231,14 @@ func addTranscodeFlags(cmd *cobra.Command) {
 		"subs", "copy",
 		"subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles)",
 	)
+	cmd.Flags().StringSlice(
+		"audio-lang", nil,
+		"keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)",
+	)
+	cmd.Flags().StringSlice(
+		"sub-lang", nil,
+		"keep only subtitle tracks in these languages, e.g. eng; untagged tracks are kept (default: keep all)",
+	)
 	cmd.Flags().Int(
 		"decode-threads", 0,
 		"cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path",
@@ -275,6 +283,8 @@ func bindTranscodeFlags(cmd *cobra.Command, _ []string) error {
 		{"transcode.profile", "profile"},
 		{"transcode.ffmpeg_args", "ffmpeg-arg"},
 		{"transcode.subs", "subs"},
+		{"transcode.audio_lang", "audio-lang"},
+		{"transcode.sub_lang", "sub-lang"},
 		{"transcode.decode_threads", "decode-threads"},
 		{"transcode.chunk_duration", "chunk-duration"},
 		{"transcode.chunk_cooldown", "chunk-cooldown"},

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
+	"github.com/Raina-Hardik/smelt/internal/workflow"
 	"github.com/spf13/cobra"
 )
 
@@ -51,7 +52,20 @@ Container/file conditions:
 
 Duration conditions:
   --duration-gt N     duration greater than N seconds
-  --duration-lt N     duration less than N seconds`,
+  --duration-lt N     duration less than N seconds
+
+Size, colour and language conditions:
+  --size-gt SIZE      file larger than SIZE (e.g. 700MB, 5GB, 1.5GiB)
+  --size-lt SIZE      file smaller than SIZE
+  --depth-eq N        video bit depth equals N (8, 10, 12)
+  --depth-gt N        video bit depth greater than N
+  --depth-lt N        video bit depth less than N
+  --hdr-eq KIND       dynamic range is KIND: sdr, hdr10, hlg or dv (Dolby Vision)
+  --hdr-ne KIND       dynamic range is not KIND (--hdr-ne sdr matches any HDR)
+  --audio-lang-eq L   an audio track is in language L (e.g. eng, en, jpn)
+  --audio-lang-ne L   no audio track is tagged with language L
+  --sub-lang-eq L     a subtitle track is in language L
+  --sub-lang-ne L     no subtitle track is tagged with language L`,
 	Example: `  smelt match movie.mkv --codec-ne hevc
   smelt match movie.mkv --codec-ne hevc --height-gt 1080
   smelt match movie.mkv --audio-ne aac
@@ -62,23 +76,38 @@ Duration conditions:
 }
 
 func init() {
-	matchCmd.Flags().String("codec-eq", "", "video codec equals")
-	matchCmd.Flags().String("codec-ne", "", "video codec does not equal")
-	matchCmd.Flags().Int64("height-gt", 0, "height greater than N")
-	matchCmd.Flags().Int64("height-lt", 0, "height less than N")
-	matchCmd.Flags().Int64("height-ge", 0, "height >= N")
-	matchCmd.Flags().Int64("height-le", 0, "height <= N")
-	matchCmd.Flags().Int64("width-gt", 0, "width greater than N")
-	matchCmd.Flags().Int64("width-lt", 0, "width less than N")
-	matchCmd.Flags().Int64("bitrate-gt", 0, "overall bitrate > N kbps")
-	matchCmd.Flags().Int64("bitrate-lt", 0, "overall bitrate < N kbps")
-	matchCmd.Flags().String("audio-eq", "", "first audio codec equals")
-	matchCmd.Flags().String("audio-ne", "", "first audio codec does not equal")
-	matchCmd.Flags().String("ext-eq", "", "file extension equals (without dot)")
-	matchCmd.Flags().String("ext-ne", "", "file extension does not equal")
-	matchCmd.Flags().Float64("duration-gt", 0, "duration > N seconds")
-	matchCmd.Flags().Float64("duration-lt", 0, "duration < N seconds")
+	registerMatchFlags(matchCmd)
 	rootCmd.AddCommand(matchCmd)
+}
+
+func registerMatchFlags(cmd *cobra.Command) {
+	cmd.Flags().String("codec-eq", "", "video codec equals")
+	cmd.Flags().String("codec-ne", "", "video codec does not equal")
+	cmd.Flags().Int64("height-gt", 0, "height greater than N")
+	cmd.Flags().Int64("height-lt", 0, "height less than N")
+	cmd.Flags().Int64("height-ge", 0, "height >= N")
+	cmd.Flags().Int64("height-le", 0, "height <= N")
+	cmd.Flags().Int64("width-gt", 0, "width greater than N")
+	cmd.Flags().Int64("width-lt", 0, "width less than N")
+	cmd.Flags().Int64("bitrate-gt", 0, "overall bitrate > N kbps")
+	cmd.Flags().Int64("bitrate-lt", 0, "overall bitrate < N kbps")
+	cmd.Flags().String("audio-eq", "", "first audio codec equals")
+	cmd.Flags().String("audio-ne", "", "first audio codec does not equal")
+	cmd.Flags().String("ext-eq", "", "file extension equals (without dot)")
+	cmd.Flags().String("ext-ne", "", "file extension does not equal")
+	cmd.Flags().Float64("duration-gt", 0, "duration > N seconds")
+	cmd.Flags().Float64("duration-lt", 0, "duration < N seconds")
+	cmd.Flags().String("size-gt", "", "file size > SIZE, e.g. 5GB")
+	cmd.Flags().String("size-lt", "", "file size < SIZE, e.g. 700MB")
+	cmd.Flags().Int64("depth-eq", 0, "video bit depth equals N")
+	cmd.Flags().Int64("depth-gt", 0, "video bit depth > N")
+	cmd.Flags().Int64("depth-lt", 0, "video bit depth < N")
+	cmd.Flags().String("hdr-eq", "", "dynamic range is sdr|hdr10|hlg|dv")
+	cmd.Flags().String("hdr-ne", "", "dynamic range is not sdr|hdr10|hlg|dv")
+	cmd.Flags().String("audio-lang-eq", "", "an audio track is in this language")
+	cmd.Flags().String("audio-lang-ne", "", "no audio track is tagged with this language")
+	cmd.Flags().String("sub-lang-eq", "", "a subtitle track is in this language")
+	cmd.Flags().String("sub-lang-ne", "", "no subtitle track is tagged with this language")
 }
 
 func runMatch(cmd *cobra.Command, args []string) error {
@@ -97,6 +126,7 @@ func runMatch(cmd *cobra.Command, args []string) error {
 		"bitrate-gt", "bitrate-lt",
 		"audio-eq", "audio-ne",
 		"duration-gt", "duration-lt",
+		"depth-eq", "depth-gt", "depth-lt",
 	}
 	for _, f := range probeFlags {
 		if checkFlag(f) {
@@ -119,6 +149,9 @@ func runMatch(cmd *cobra.Command, args []string) error {
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 
 	matched, err := evalMatch(cmd, attrs, ext)
+	if err == nil && matched {
+		matched, err = evalFileMatch(cmd, path)
+	}
 	if err != nil {
 		// Flag parse error — print and exit 2.
 		fmt.Fprintln(os.Stderr, err)
@@ -128,6 +161,69 @@ func runMatch(cmd *cobra.Command, args []string) error {
 		os.Exit(1)
 	}
 	return nil // exit 0
+}
+
+// evalFileMatch checks the conditions that need more than ProbeAttrs, running
+// each probe only when a flag asks for it. An error is a bad flag value; a file
+// that can't be probed simply doesn't match.
+func evalFileMatch(cmd *cobra.Command, path string) (bool, error) {
+	flags := map[string]string{}
+	for _, field := range []string{"size", "hdr", "audio-lang", "sub-lang"} {
+		for _, op := range []string{"eq", "ne", "gt", "lt"} {
+			f := cmd.Flags().Lookup(field + "-" + op)
+			if f == nil || !f.Changed {
+				continue
+			}
+			v := f.Value.String()
+			if err := workflow.ValidateRule(workflow.Rule{When: []workflow.Cond{{Field: field, Op: op, Value: v}}}); err != nil {
+				return false, err
+			}
+			flags[f.Name] = v
+		}
+	}
+
+	for _, op := range []string{"size-gt", "size-lt"} {
+		v, ok := flags[op]
+		if !ok {
+			continue
+		}
+		want, _ := workflow.ParseSize(v)
+		fi, err := os.Stat(path)
+		if err != nil || (op == "size-gt" && fi.Size() <= want) || (op == "size-lt" && fi.Size() >= want) {
+			return false, nil
+		}
+	}
+
+	eq, hasEq := flags["hdr-eq"]
+	ne, hasNe := flags["hdr-ne"]
+	if hasEq || hasNe {
+		kind, err := ffmpeg.ProbeRange(cmd.Context(), path)
+		if err != nil || (hasEq && kind != eq) || (hasNe && kind == ne) {
+			return false, nil
+		}
+	}
+
+	var tracks *ffmpeg.Tracks
+	for _, name := range []string{"audio-lang-eq", "audio-lang-ne", "sub-lang-eq", "sub-lang-ne"} {
+		v, ok := flags[name]
+		if !ok {
+			continue
+		}
+		if tracks == nil {
+			var err error
+			if tracks, err = ffmpeg.ProbeTracks(cmd.Context(), path); err != nil {
+				return false, nil
+			}
+		}
+		langs := tracks.Audio
+		if strings.HasPrefix(name, "sub-") {
+			langs = tracks.Subs
+		}
+		if ffmpeg.HasLang(langs, v) != strings.HasSuffix(name, "-eq") {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func evalMatch(cmd *cobra.Command, a *ffmpeg.FileAttrs, ext string) (bool, error) {
@@ -204,6 +300,15 @@ func evalMatch(cmd *cobra.Command, a *ffmpeg.FileAttrs, ext string) (bool, error
 		if a.BitRate >= v {
 			return false, nil
 		}
+	}
+	if v, ok := checkInt("depth-eq"); ok && a != nil && int64(a.BitDepth) != v {
+		return false, nil
+	}
+	if v, ok := checkInt("depth-gt"); ok && a != nil && int64(a.BitDepth) <= v {
+		return false, nil
+	}
+	if v, ok := checkInt("depth-lt"); ok && a != nil && (a.BitDepth == 0 || int64(a.BitDepth) >= v) {
+		return false, nil
 	}
 	if v, ok := check("audio-eq"); ok && a != nil {
 		if a.AudioCodec != v {
