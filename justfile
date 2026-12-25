@@ -34,7 +34,7 @@ vet:
     go vet ./...
 
 # Pinned to the version CI installs (.github/workflows/ci.yml).
-golangci_lint_version := "v2.12.2"
+golangci_lint_version := "v2.16.0"
 
 # The Go toolchain go.mod names. golangci-lint type-checks with the Go it was
 # *built* with, so it must be built, and run, with the project's toolchain: one
