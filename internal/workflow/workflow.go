@@ -98,6 +98,12 @@ func TranscodeArgs(cfg *config.Config) []string {
 	if len(cfg.SubLangs) > 0 {
 		args = append(args, flag("--sub-lang", strings.Join(cfg.SubLangs, ",")))
 	}
+	if cfg.MaxHeight > 0 {
+		args = append(args, flag("--max-height", strconv.Itoa(cfg.MaxHeight)))
+	}
+	if cfg.OnlyIfSmaller {
+		args = append(args, "--only-if-smaller")
+	}
 	if cfg.Container != "" {
 		args = append(args, flag("--to", cfg.Container))
 	}

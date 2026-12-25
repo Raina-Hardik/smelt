@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"sync/atomic"
 
 	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
@@ -115,21 +114,13 @@ func runTranscode(cmd *cobra.Command, args []string) error {
 
 	pool := worker.New(cfg, database)
 	if runID != "" && database != nil {
-		var ok, failed atomic.Int64
+		var done tally
 		pool.RunTracked(cmd.Context(), files, runID,
 			nil,
-			func(f scanner.MediaFile, err error) {
-				if err != nil {
-					failed.Add(1)
-					log.Error().Err(err).Str("file", f.Path).Msg("failed")
-				} else {
-					ok.Add(1)
-					log.Info().Str("file", f.Path).Msg("done")
-				}
-			},
+			done.add,
 		)
-		okN, failedN := int(ok.Load()), int(failed.Load())
-		_ = database.FinishRun(runID, okN, failedN, skipped)
+		okN, failedN, keptN := done.counts()
+		_ = database.FinishRun(runID, okN, failedN, skipped+keptN)
 		if failedN == len(files) {
 			return exitErr(4, fmt.Errorf("%d file(s) failed to transcode", failedN))
 		}
@@ -240,6 +231,14 @@ func addTranscodeFlags(cmd *cobra.Command) {
 		"keep only subtitle tracks in these languages, e.g. eng; untagged tracks are kept (default: keep all)",
 	)
 	cmd.Flags().Int(
+		"max-height", 0,
+		"downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)",
+	)
+	cmd.Flags().Bool(
+		"only-if-smaller", false,
+		"keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)",
+	)
+	cmd.Flags().Int(
 		"decode-threads", 0,
 		"cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path",
 	)
@@ -285,6 +284,8 @@ func bindTranscodeFlags(cmd *cobra.Command, _ []string) error {
 		{"transcode.subs", "subs"},
 		{"transcode.audio_lang", "audio-lang"},
 		{"transcode.sub_lang", "sub-lang"},
+		{"transcode.max_height", "max-height"},
+		{"transcode.only_if_smaller", "only-if-smaller"},
 		{"transcode.decode_threads", "decode-threads"},
 		{"transcode.chunk_duration", "chunk-duration"},
 		{"transcode.chunk_cooldown", "chunk-cooldown"},

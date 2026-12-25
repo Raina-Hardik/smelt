@@ -10,6 +10,12 @@ services:
       - ./data:/data
       # Mount your media library so triggered programs can reach it, e.g.:
       # - /mnt/media:/media
+    # Intel GPU encoding (Quick Sync / VAAPI). If the device is not readable by
+    # everyone, also add its group: stat -c %g /dev/dri/renderD128
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "105"
     # Runs as your host user so files written into ./data (and any mounted
     # media directories) aren't owned by root. Defaults to 1000:1000; override
     # with a .env file or `SMELT_UID=$(id -u) SMELT_GID=$(id -g) docker compose up`.

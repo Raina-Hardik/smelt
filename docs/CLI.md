@@ -152,6 +152,8 @@ Flags:
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
       --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
+      --only-if-smaller[=true|false]         keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)
       --output-dir string                    write output files to this directory instead of alongside source
       --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
       --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
@@ -194,13 +196,15 @@ Global Flags:
 | `--inplace` | bool | `false` | After a successful transcode, atomically replace the original file with the output. Files already in the target codec are skipped (probed with `ffprobe`; override with `--force`). The new file is verified first (non-empty, readable, has video, duration within 2 s / 2% of the source); if the check fails the original is kept and the file counts as failed. Symlinked files are skipped. The original is unrecoverable after a successful replace. Prompts for confirmation unless `-y`. Mutually exclusive with `--output-dir` and `--to`. |
 | `--output-dir` | string | _(alongside source)_ | Write all output files into this directory, mirroring the relative path structure from `--src` and keeping the original filename. Created if missing. Mutually exclusive with `--inplace`. |
 | `--preset` | string | `medium` | Encoding preset (speed/quality trade-off). Given an x264-style name (`ultrafast`…`veryslow`), it is normalized into the resolved encoder's namespace: NVENC → `fast`/`medium`/`slow` (or pass `p1`–`p7`), QSV → `veryfast`…`veryslow`, SVT-AV1 → a number `0`–`13`. Ignored for VP9/VAAPI/AMF/VideoToolbox. |
-| `--profile` | string | _(none)_ | Named profile: a preconfigured set of transcode flags (`--codec`, `--crf`, `--preset`, `--audio-codec`, `--audio-bitrate`, `--to`, `--subs`, and repeatable `--ffmpeg-arg`). Built-in profiles (`web`, `web-hevc`, `archive`, `av1`, `mobile`) ship in the binary and need no config file; a profile of the same name in the `profiles` section of `config.yaml` overrides the built-in field-by-field. Explicit flags still take precedence over the profile. Run `smelt profiles` to list them and `smelt profiles show <name>` to see the exact flags one expands to. |
+| `--profile` | string | _(none)_ | Named profile: a preconfigured set of transcode flags (`--codec`, `--crf`, `--preset`, `--audio-codec`, `--audio-bitrate`, `--to`, `--subs`, `--max-height`, and repeatable `--ffmpeg-arg`). Built-in profiles (`web`, `web-hevc`, `archive`, `av1`, `mobile`) ship in the binary and need no config file; a profile of the same name in the `profiles` section of `config.yaml` overrides the built-in field-by-field. Explicit flags still take precedence over the profile. Run `smelt profiles` to list them and `smelt profiles show <name>` to see the exact flags one expands to. |
 | `--skip-hardlinked` | bool | `false` | With `--inplace`, skip files whose hardlink count is >1. Transcoding replaces the inode, breaking the hardlink and doubling disk usage — useful for ARR/seedbox setups. Overridden by `--force`. No effect without `--inplace`. |
 | `--skip-source-codec` | stringArray | _(none)_ | Skip files whose current video codec matches any entry in this list. Repeatable. Useful for protecting already-optimal files (e.g. `--skip-source-codec av1` never downgrades AV1). |
 | `--src` | string | `.` | Root directory to scan recursively for media files. |
 | `--subs` | string | `copy` | Subtitle stream handling. `copy` preserves all subtitle tracks; `drop` strips all subtitle streams from the output (`-sn`). |
 | `--audio-lang` | strings | _(all)_ | Keep only audio tracks in these languages (`eng,jpn`; two- and three-letter codes both work). Untagged tracks are kept. If no track matches, all audio is kept and a warning is logged. With `--inplace`, the dropped tracks are gone for good. |
 | `--sub-lang` | strings | _(all)_ | Keep only subtitle tracks in these languages. Untagged tracks are kept; if none matches, tagged subtitles are all dropped. `--subs drop` wins over this. |
+| `--max-height` | int | `0` (off) | Downscale video taller than this to this height, keeping the aspect ratio (`1080` turns 3840×1606 into 2582×1080). Shorter video is never enlarged. Scaling runs on the GPU when decode does. With `--inplace`, taller files are re-encoded even if already in the target codec. Even number, at least 144. Cannot be combined with a `-vf` or `-filter:v` `--ffmpeg-arg`, which would replace it. |
+| `--only-if-smaller` | bool | `false` | Keep a new file only if it is smaller than its original. Otherwise it is discarded, the original is left untouched, the file counts as skipped, and the history DB remembers it so later runs don't repeat the work. The memory applies to that version of the file and that `--codec`; use `--force` to retry, for example after changing `--crf`. |
 | `--suffix` | string | `.smelt` | Filename suffix for outputs written alongside the source (`<name><suffix><ext>`). Ignored for `--inplace` and `--output-dir`. |
 | `--to` | string | _(keep source)_ | Target output container/format, e.g. `mp4`, `mkv`, `webm`. Changes only the container (extension/muxer), not the codec. For mp4 it adds `+faststart` and tags HEVC as `hvc1`. Mutually exclusive with `--inplace`. |
 | `--workers` | int | `0` | Maximum number of simultaneous ffmpeg processes. `0` means `runtime.NumCPU()`. Note this only bounds *how many files* run concurrently — it has no effect on a single large file, where one ffmpeg process is free to use all available cores/threads on both decode and encode. For a lone huge source, use `--decode-threads`, `--preset`, or an OS-level throttle (see [Running politely on constrained hardware](../README.md#running-politely-on-constrained-hardware)). |
@@ -265,7 +269,7 @@ Use "smelt profiles [command] --help" for more information about a command.
 | `web-hevc` | h265 | 26 | H.265 MP4, ~half the size of `web`; `hvc1` tag for Apple/Safari playback. |
 | `archive` | h265 | 18 | High-quality H.265 for long-term storage; audio kept untouched (`copy`). |
 | `av1` | av1 | 30 | AV1 for maximum compression; slow encode, smallest files (Opus 128k). |
-| `mobile` | h264 | 26 | 720p H.264 MP4 for phones/tablets; downscales (`-vf scale=-2:720`), AAC 96k. |
+| `mobile` | h264 | 26 | 720p H.264 MP4 for phones/tablets; downscales (`--max-height 720`), AAC 96k. |
 
 Because a container-changing profile (`web`, `web-hevc`, `mobile`) sets `--to`,
 it is mutually exclusive with `--inplace`; clear it with `--to ""` if you need
@@ -397,8 +401,10 @@ Flags:
       --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
       --interval duration                    how often to rescan --src for new or changed files (default 5m0s)
+      --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
       --name string                          name recorded against each pass's run in the history DB (default "watch")
       --once[=true|false]                    run a single scan-and-transcode pass and exit, instead of looping
+      --only-if-smaller[=true|false]         keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)
       --output-dir string                    write output files to this directory instead of alongside source
       --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
       --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
@@ -502,6 +508,8 @@ Flags:
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
       --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
+      --only-if-smaller[=true|false]         keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)
       --output-dir string                    write output files to this directory instead of alongside source
       --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
       --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
@@ -833,7 +841,9 @@ Flags:
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
       --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
       --name string                          workflow name, used in the script header and lock file
+      --only-if-smaller[=true|false]         keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)
   -o, --out string                           write the script to this file (made executable); default stdout
       --output-dir string                    write output files to this directory instead of alongside source
       --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
@@ -1173,6 +1183,8 @@ Flags:
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
       --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
+      --only-if-smaller[=true|false]         keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)
       --output-dir string                    write output files to this directory instead of alongside source
       --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
       --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
@@ -1688,6 +1700,8 @@ also be set via a flat `SMELT_`-prefixed environment variable. Precedence
 | `--inplace` | `SMELT_INPLACE` |
 | `--skip-hardlinked` | `SMELT_SKIP_HARDLINKED` |
 | `--force` | `SMELT_FORCE` |
+| `--max-height` | `SMELT_MAX_HEIGHT` |
+| `--only-if-smaller` | `SMELT_ONLY_IF_SMALLER` |
 | `--to` | `SMELT_TO` |
 | `--output-dir` | `SMELT_OUTPUT_DIR` |
 | `--suffix` | `SMELT_SUFFIX` |

@@ -78,9 +78,7 @@ profiles:
     audio_codec: aac
     audio_bitrate: 160k
     to: mkv
-    extra_args:
-      - "-vf"
-      - "scale=-2:1080"
+    max_height: 1080
 `
 
 var configCmd = &cobra.Command{

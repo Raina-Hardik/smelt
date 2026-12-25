@@ -42,6 +42,8 @@ transcode:
   subs: copy                  # string   — copy | drop (subtitle stream handling)
   audio_lang: []              # list     — keep only audio in these languages (empty = all)
   sub_lang: []                # list     — keep only subtitles in these languages (empty = all)
+  max_height: 0               # int      — downscale taller video to this height (0 = never)
+  only_if_smaller: false      # bool     — discard an encode that is not smaller than its original
   inplace: false              # bool     — replace original after successful transcode
   skip_hardlinked: false      # bool     — with inplace, skip hardlinked files
   skip_source_codecs: []      # []string — skip files already in these codecs (e.g. [av1])
@@ -70,7 +72,7 @@ profiles:
     audio_codec: aac
     audio_bitrate: 160k
     to: mkv
-    extra_args: ["-vf", "scale=-2:1080"]
+    max_height: 1080
 ```
 
 ---
@@ -91,7 +93,7 @@ expressible from the CLI alone, so a profile can never introduce behaviour the
 | `web-hevc` | `--codec h265 --crf 26 --preset medium --audio-codec aac --audio-bitrate 160k --to mp4 --ffmpeg-arg -tag:v --ffmpeg-arg hvc1 --ffmpeg-arg -movflags --ffmpeg-arg +faststart` |
 | `archive` | `--codec h265 --crf 18 --preset slow --audio-codec copy` |
 | `av1` | `--codec av1 --crf 30 --preset slow --audio-codec opus --audio-bitrate 128k` |
-| `mobile` | `--codec h264 --crf 26 --preset fast --audio-codec aac --audio-bitrate 96k --to mp4 --ffmpeg-arg -vf --ffmpeg-arg scale=-2:720 --ffmpeg-arg -movflags --ffmpeg-arg +faststart` |
+| `mobile` | `--codec h264 --crf 26 --preset fast --audio-codec aac --audio-bitrate 96k --to mp4 --max-height 720 --ffmpeg-arg -movflags --ffmpeg-arg +faststart` |
 
 Run `smelt profiles` to list every available profile (built-in and configured)
 and `smelt profiles show <name>` to print the exact flags one expands to. With
@@ -471,6 +473,33 @@ transcode:
   sub_lang: [eng]
 ```
 
+#### `transcode.max_height`
+
+| | |
+|---|---|
+| Type | int |
+| Default | `0` (keep the source size) |
+| CLI flag | `--max-height` |
+| Env var | `SMELT_MAX_HEIGHT` |
+
+Downscale video taller than this to this height, keeping the aspect ratio.
+Shorter video is never enlarged. With `inplace`, taller files are re-encoded
+even if they are already in the target codec. Cannot be combined with a `-vf`
+or `-filter:v` ffmpeg argument.
+
+#### `transcode.only_if_smaller`
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| CLI flag | `--only-if-smaller` |
+| Env var | `SMELT_ONLY_IF_SMALLER` |
+
+Keep a new file only if it is smaller than its original. Otherwise the new file
+is discarded and the original is left untouched. The history DB remembers this
+so scheduled runs don't repeat the encode; `force: true` retries.
+
 #### `transcode.skip_source_codecs`
 
 | Attribute | Value |
@@ -790,7 +819,8 @@ profiles:
     codec: h264
     crf: 30
     preset: fast
-    extra_args: ["-vf", "scale=1280:-2", "-movflags", "+faststart"]
+    max_height: 720
+    extra_args: ["-movflags", "+faststart"]
 ```
 
 #### Profile fields
@@ -800,6 +830,7 @@ profiles:
 | `codec` | string | Same values as `transcode.codec` |
 | `crf` | int | Same range as `transcode.crf` |
 | `preset` | string | Same values as `transcode.preset` |
+| `max_height` | int | Same values as `transcode.max_height` |
 | `extra_args` | []string | Raw ffmpeg arguments appended after computed flags |
 
 ---

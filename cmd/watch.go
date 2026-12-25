@@ -174,17 +174,10 @@ func watchPass(ctx context.Context, cfg *config.Config, pool *worker.Pool, datab
 		log.Warn().Err(err).Msg("db: could not register jobs")
 	}
 
-	var ok, failed int
-	pool.RunTracked(ctx, todo, runID, nil, func(f scanner.MediaFile, err error) {
-		if err != nil {
-			failed++
-			log.Error().Err(err).Str("file", f.Path).Msg("failed")
-		} else {
-			ok++
-			log.Info().Str("file", f.Path).Msg("done")
-		}
-	})
-	_ = database.FinishRun(runID, ok, failed, skipped)
+	var done tally
+	pool.RunTracked(ctx, todo, runID, nil, done.add)
+	ok, failed, kept := done.counts()
+	_ = database.FinishRun(runID, ok, failed, skipped+kept)
 	if failed > 0 {
 		return fmt.Errorf("%d file(s) failed to transcode", failed)
 	}

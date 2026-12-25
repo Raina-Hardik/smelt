@@ -146,6 +146,9 @@ func profileFlags(p config.Profile) []string {
 	if p.Subs != "" {
 		f = append(f, "--subs", p.Subs)
 	}
+	if p.MaxHeight > 0 {
+		f = append(f, "--max-height", strconv.Itoa(p.MaxHeight))
+	}
 	for _, a := range p.ExtraArgs {
 		f = append(f, "--ffmpeg-arg", a)
 	}
