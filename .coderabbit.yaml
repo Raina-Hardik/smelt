@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  poem: false
+  request_changes_workflow: false
+  path_filters:
+    - "!api/gen.go"
+    - "!internal/server/scalar.standalone.min.js"
+    - "!go.sum"
+  path_instructions:
+    - path: "cmd/**"
+      instructions: >-
+        Help text is the spec. Flag any change to a command or flag that is not
+        reflected in docs/CLI.md, and any documented flag the code ignores.
+    - path: "internal/worker/**"
+      instructions: >-
+        This code can replace users' original media files. Prioritise anything
+        that could lose, truncate or silently degrade a source file.
+    - path: "internal/{server,workflow}/**"
+      instructions: >-
+        API input is rendered into shell scripts that are executed. Prioritise
+        injection, missing validation and process-lifecycle races.
+  auto_review:
+    enabled: true
+    drafts: false
+    ignore_usernames:
+      - "dependabot[bot]"
