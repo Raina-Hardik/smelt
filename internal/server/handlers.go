@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"mime"
 	"net/http"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Raina-Hardik/smelt/api"
+	"github.com/Raina-Hardik/smelt/internal/db"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
 	"github.com/google/uuid"
 )
@@ -73,10 +75,79 @@ type normalizedInput struct {
 	src      string
 	ext      []string
 	rules    []workflow.Rule
+	workers  int
+}
+
+// maxProgramWorkers bounds the worker processes one program may ask for.
+const maxProgramWorkers = 64
+
+func (n normalizedInput) validate() error {
+	if n.src == "" {
+		return errors.New("src is required")
+	}
+	if n.workers < 1 || n.workers > maxProgramWorkers {
+		return fmt.Errorf("workers must be between 1 and %d", maxProgramWorkers)
+	}
+	if n.schedule != "" {
+		if _, err := workflow.ParseSchedule(n.schedule); err != nil {
+			return fmt.Errorf("invalid schedule: %w", err)
+		}
+	}
+	if err := workflow.ValidateProgramInput(n.name, n.schedule, n.src, n.ext, n.rules); err != nil {
+		return fmt.Errorf("invalid program: %w", err)
+	}
+	return nil
+}
+
+// readProgramInput decodes and validates a program body, answering the request
+// itself when it is unusable.
+func readProgramInput(w http.ResponseWriter, r *http.Request) (normalizedInput, bool) {
+	var body api.ProgramInput
+	if err := decodeJSON(w, r, &body); err != nil {
+		if errors.Is(err, errNotJSON) {
+			writeError(w, http.StatusUnsupportedMediaType, err.Error())
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		}
+		return normalizedInput{}, false
+	}
+	inp := normalizeInput(body)
+	if err := inp.validate(); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return normalizedInput{}, false
+	}
+	return inp, true
+}
+
+// programOut converts a stored program to its wire form.
+func programOut(rec *db.ProgramRecord) api.Program {
+	rules, _ := unmarshalRules(rec.RulesJSON)
+	if rules == nil {
+		rules = []workflow.Rule{}
+	}
+	p := api.Program{
+		ID:        rec.ID,
+		Name:      rec.Name,
+		Schedule:  rec.Schedule,
+		Src:       rec.Src,
+		Ext:       strings.Split(rec.Ext, ","),
+		Rules:     rules,
+		Workers:   rec.Workers,
+		CreatedAt: rec.CreatedAt,
+		UpdatedAt: rec.UpdatedAt,
+	}
+	if rec.Schedule != "" {
+		if sched, err := workflow.ParseSchedule(rec.Schedule); err == nil {
+			if next := sched.Next(time.Now()); !next.IsZero() {
+				p.NextRun = &next
+			}
+		}
+	}
+	return p
 }
 
 func normalizeInput(inp api.ProgramInput) normalizedInput {
-	n := normalizedInput{src: inp.Src}
+	n := normalizedInput{src: inp.Src, workers: 1}
 	if inp.Name != nil {
 		n.name = *inp.Name
 	}
@@ -91,6 +162,9 @@ func normalizeInput(inp api.ProgramInput) normalizedInput {
 	}
 	if inp.Rules != nil {
 		n.rules = *inp.Rules
+	}
+	if inp.Workers != nil {
+		n.workers = *inp.Workers
 	}
 	return n
 }
@@ -109,38 +183,14 @@ func (s *Server) ListPrograms(w http.ResponseWriter, _ *http.Request) {
 	}
 	out := make([]api.Program, 0, len(recs))
 	for _, rec := range recs {
-		rules, _ := unmarshalRules(rec.RulesJSON)
-		out = append(out, api.Program{
-			ID:        rec.ID,
-			Name:      rec.Name,
-			Schedule:  rec.Schedule,
-			Src:       rec.Src,
-			Ext:       strings.Split(rec.Ext, ","),
-			Rules:     rules,
-			CreatedAt: rec.CreatedAt,
-			UpdatedAt: rec.UpdatedAt,
-		})
+		out = append(out, programOut(&rec))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) CreateProgram(w http.ResponseWriter, r *http.Request) {
-	var body api.ProgramInput
-	if err := decodeJSON(w, r, &body); err != nil {
-		if errors.Is(err, errNotJSON) {
-			writeError(w, http.StatusUnsupportedMediaType, err.Error())
-			return
-		}
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return
-	}
-	inp := normalizeInput(body)
-	if inp.src == "" {
-		writeError(w, http.StatusBadRequest, "src is required")
-		return
-	}
-	if err := workflow.ValidateProgramInput(inp.name, inp.schedule, inp.src, inp.ext, inp.rules); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid program: "+err.Error())
+	inp, ok := readProgramInput(w, r)
+	if !ok {
 		return
 	}
 
@@ -152,22 +202,17 @@ func (s *Server) CreateProgram(w http.ResponseWriter, r *http.Request) {
 
 	id := uuid.New().String()
 	ext := strings.Join(inp.ext, ",")
-	if err := s.db.CreateProgram(id, inp.name, inp.schedule, inp.src, ext, rulesJSON); err != nil {
+	if err := s.db.CreateProgram(id, inp.name, inp.schedule, inp.src, ext, rulesJSON, inp.workers); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	rec, _ := s.db.GetProgram(id)
-	writeJSON(w, http.StatusCreated, api.Program{
-		ID:        rec.ID,
-		Name:      rec.Name,
-		Schedule:  rec.Schedule,
-		Src:       rec.Src,
-		Ext:       strings.Split(rec.Ext, ","),
-		Rules:     inp.rules,
-		CreatedAt: rec.CreatedAt,
-		UpdatedAt: rec.UpdatedAt,
-	})
+	rec, err := s.db.GetProgram(id)
+	if err != nil || rec == nil {
+		writeError(w, http.StatusInternalServerError, "program could not be read back")
+		return
+	}
+	writeJSON(w, http.StatusCreated, programOut(rec))
 }
 
 func (s *Server) GetProgram(w http.ResponseWriter, r *http.Request, id api.ProgramID) {
@@ -180,17 +225,7 @@ func (s *Server) GetProgram(w http.ResponseWriter, r *http.Request, id api.Progr
 		writeError(w, http.StatusNotFound, "program not found")
 		return
 	}
-	rules, _ := unmarshalRules(rec.RulesJSON)
-	writeJSON(w, http.StatusOK, api.Program{
-		ID:        rec.ID,
-		Name:      rec.Name,
-		Schedule:  rec.Schedule,
-		Src:       rec.Src,
-		Ext:       strings.Split(rec.Ext, ","),
-		Rules:     rules,
-		CreatedAt: rec.CreatedAt,
-		UpdatedAt: rec.UpdatedAt,
-	})
+	writeJSON(w, http.StatusOK, programOut(rec))
 }
 
 func (s *Server) UpdateProgram(w http.ResponseWriter, r *http.Request, id api.ProgramID) {
@@ -204,22 +239,8 @@ func (s *Server) UpdateProgram(w http.ResponseWriter, r *http.Request, id api.Pr
 		return
 	}
 
-	var body api.ProgramInput
-	if err := decodeJSON(w, r, &body); err != nil {
-		if errors.Is(err, errNotJSON) {
-			writeError(w, http.StatusUnsupportedMediaType, err.Error())
-			return
-		}
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return
-	}
-	inp := normalizeInput(body)
-	if inp.src == "" {
-		writeError(w, http.StatusBadRequest, "src is required")
-		return
-	}
-	if err := workflow.ValidateProgramInput(inp.name, inp.schedule, inp.src, inp.ext, inp.rules); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid program: "+err.Error())
+	inp, ok := readProgramInput(w, r)
+	if !ok {
 		return
 	}
 
@@ -229,22 +250,17 @@ func (s *Server) UpdateProgram(w http.ResponseWriter, r *http.Request, id api.Pr
 		return
 	}
 
-	if err := s.db.UpdateProgram(id, inp.name, inp.schedule, inp.src, strings.Join(inp.ext, ","), rulesJSON); err != nil {
+	if err := s.db.UpdateProgram(id, inp.name, inp.schedule, inp.src, strings.Join(inp.ext, ","), rulesJSON, inp.workers); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	rec, _ = s.db.GetProgram(id)
-	writeJSON(w, http.StatusOK, api.Program{
-		ID:        rec.ID,
-		Name:      rec.Name,
-		Schedule:  rec.Schedule,
-		Src:       rec.Src,
-		Ext:       strings.Split(rec.Ext, ","),
-		Rules:     inp.rules,
-		CreatedAt: rec.CreatedAt,
-		UpdatedAt: rec.UpdatedAt,
-	})
+	rec, err = s.db.GetProgram(id)
+	if err != nil || rec == nil {
+		writeError(w, http.StatusInternalServerError, "program could not be read back")
+		return
+	}
+	writeJSON(w, http.StatusOK, programOut(rec))
 }
 
 func (s *Server) DeleteProgram(w http.ResponseWriter, r *http.Request, id api.ProgramID) {
@@ -275,28 +291,12 @@ func (s *Server) RunProgram(w http.ResponseWriter, r *http.Request, id api.Progr
 		return
 	}
 
-	rules, err := unmarshalRules(rec.RulesJSON)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "corrupt rules: "+err.Error())
-		return
-	}
-
-	p := workflow.Program{
-		Name:     rec.Name,
-		Schedule: rec.Schedule,
-		Src:      rec.Src,
-		Ext:      strings.Split(rec.Ext, ","),
-		Rules:    rules,
-	}
-
-	// Validate again at run time: rows written before input validation existed
-	// (or straight into the database) must not be rendered into a script.
-	if err := workflow.ValidateProgramInput(p.Name, p.Schedule, p.Src, p.Ext, p.Rules); err != nil {
+	runID, err := s.startStored(*rec)
+	var invalid *invalidProgramError
+	if errors.As(err, &invalid) {
 		writeError(w, http.StatusUnprocessableEntity, "stored program failed validation and was not run (recreate it): "+err.Error())
 		return
 	}
-
-	runID, err := s.startProgram(id, p)
 	if errors.Is(err, errAlreadyRunning) {
 		writeError(w, http.StatusConflict, "program is already running (run "+runID+")")
 		return
@@ -307,6 +307,36 @@ func (s *Server) RunProgram(w http.ResponseWriter, r *http.Request, id api.Progr
 	}
 
 	writeJSON(w, http.StatusAccepted, api.RunAccepted{RunID: runID})
+}
+
+// PreviewProgram renders the script a program would run, without storing it.
+func (s *Server) PreviewProgram(w http.ResponseWriter, r *http.Request) {
+	inp, ok := readProgramInput(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, api.ProgramPreview{Script: s.render(workflow.Program{
+		Name:     inp.name,
+		Schedule: inp.schedule,
+		Src:      inp.src,
+		Ext:      inp.ext,
+		Rules:    inp.rules,
+		Workers:  inp.workers,
+	})})
+}
+
+func (s *Server) GetStats(w http.ResponseWriter, _ *http.Request) {
+	saved, err := s.db.SpaceSaved()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	done, failed, err := s.db.TranscodeCounts()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, api.Stats{SpaceSavedBytes: saved, Transcoded: done, Failed: failed})
 }
 
 func (s *Server) ListRuns(w http.ResponseWriter, r *http.Request, params api.ListRunsParams) {

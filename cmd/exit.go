@@ -6,6 +6,7 @@ package cmd
 // Codes:
 //
 //	0 — success
+//	1 — a negative answer (match: no match, next: queue empty) or a general error
 //	2 — usage / validation error
 //	3 — partial failure (some files failed)
 //	4 — all failed or cancelled

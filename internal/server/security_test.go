@@ -119,7 +119,7 @@ func TestRunRefusesHostileStoredProgram(t *testing.T) {
 	e := newTestEnv(t)
 	marker := filepath.Join(t.TempDir(), "pwned")
 	rules := `[{"when":[],"do":{"cmd":"check","args":["|| true; touch ` + marker + ` ;"]}}]`
-	if err := e.db.CreateProgram("legacy", "legacy", "", "/nonexistent", "mkv", rules); err != nil {
+	if err := e.db.CreateProgram("legacy", "legacy", "", "/nonexistent", "mkv", rules, 1); err != nil {
 		t.Fatal(err)
 	}
 	w := e.do(http.MethodPost, "/api/programs/legacy/run", nil)
@@ -136,7 +136,7 @@ func TestRunRefusesHostileStoredProgram(t *testing.T) {
 
 	// A clean stored program still runs.
 	good := `[{"when":[],"do":{"cmd":"skip","args":[]}}]`
-	if err := e.db.CreateProgram("ok", "ok", "", "/nonexistent", "mkv", good); err != nil {
+	if err := e.db.CreateProgram("ok", "ok", "", "/nonexistent", "mkv", good, 1); err != nil {
 		t.Fatal(err)
 	}
 	if w := e.do(http.MethodPost, "/api/programs/ok/run", nil); w.Code != http.StatusAccepted {

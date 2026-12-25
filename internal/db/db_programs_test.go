@@ -9,7 +9,7 @@ import (
 func TestCreateAndGetProgram(t *testing.T) {
 	d := openMemory(t)
 
-	if err := d.CreateProgram("p1", "nightly", "0 3 * * *", "/mnt/media", "mkv,mp4", `[]`); err != nil {
+	if err := d.CreateProgram("p1", "nightly", "0 3 * * *", "/mnt/media", "mkv,mp4", `[]`, 1); err != nil {
 		t.Fatalf("CreateProgram: %v", err)
 	}
 
@@ -70,7 +70,7 @@ func TestListPrograms_OrderedByName(t *testing.T) {
 		{"a", "Alpha", "", "/a", "mkv", `[]`},
 		{"b", "Beta", "", "/b", "mkv", `[]`},
 	} {
-		if err := d.CreateProgram(args[0], args[1], args[2], args[3], args[4], args[5]); err != nil {
+		if err := d.CreateProgram(args[0], args[1], args[2], args[3], args[4], args[5], 1); err != nil {
 			t.Fatalf("CreateProgram %s: %v", args[0], err)
 		}
 	}
@@ -90,12 +90,12 @@ func TestListPrograms_OrderedByName(t *testing.T) {
 func TestUpdateProgram(t *testing.T) {
 	d := openMemory(t)
 
-	if err := d.CreateProgram("p1", "old-name", "", "/old", "mkv", `[]`); err != nil {
+	if err := d.CreateProgram("p1", "old-name", "", "/old", "mkv", `[]`, 1); err != nil {
 		t.Fatalf("CreateProgram: %v", err)
 	}
 	origRec, _ := d.GetProgram("p1")
 
-	if err := d.UpdateProgram("p1", "new-name", "0 4 * * *", "/new", "mp4,avi", `[{"do":{"cmd":"skip"}}]`); err != nil {
+	if err := d.UpdateProgram("p1", "new-name", "0 4 * * *", "/new", "mp4,avi", `[{"do":{"cmd":"skip"}}]`, 1); err != nil {
 		t.Fatalf("UpdateProgram: %v", err)
 	}
 
@@ -126,7 +126,7 @@ func TestUpdateProgram(t *testing.T) {
 func TestDeleteProgram(t *testing.T) {
 	d := openMemory(t)
 
-	if err := d.CreateProgram("p1", "to-delete", "", "/x", "mkv", `[]`); err != nil {
+	if err := d.CreateProgram("p1", "to-delete", "", "/x", "mkv", `[]`, 1); err != nil {
 		t.Fatalf("CreateProgram: %v", err)
 	}
 
@@ -153,10 +153,10 @@ func TestDeleteProgram_Nonexistent(t *testing.T) {
 
 func TestCreateProgram_DuplicateID(t *testing.T) {
 	d := openMemory(t)
-	if err := d.CreateProgram("dup", "first", "", "/a", "mkv", `[]`); err != nil {
+	if err := d.CreateProgram("dup", "first", "", "/a", "mkv", `[]`, 1); err != nil {
 		t.Fatalf("first insert: %v", err)
 	}
-	if err := d.CreateProgram("dup", "second", "", "/b", "mkv", `[]`); err == nil {
+	if err := d.CreateProgram("dup", "second", "", "/b", "mkv", `[]`, 1); err == nil {
 		t.Error("expected error on duplicate ID, got nil")
 	}
 }

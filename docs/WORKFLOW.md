@@ -76,6 +76,14 @@ smelt do movie.mkv check
 `-y` is important in scripts: without it, `--inplace` would prompt for
 confirmation on every file.
 
+### `smelt next`
+
+Claims the next queued file of a tracked run. Scripts started by `smelt serve`
+use it instead of piping `each` into a loop: `each` fills the run's queue, then
+the program's `workers` run the same rule body side by side, each calling
+`next` until the queue is empty. Scripts from `smelt workflow` keep the simple
+one-file-at-a-time loop and work without a history database.
+
 ### `smelt finish-run`
 
 Reconcile and close a tracked run. Marks any jobs still queued as `skipped`

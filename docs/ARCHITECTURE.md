@@ -22,6 +22,7 @@ smelt/
 │   ├── each.go              `smelt each` — scans + emits one job row + one path per line (script primitive)
 │   ├── match.go             `smelt match` — evaluates one Cond against a file, exit 0/1 (script primitive)
 │   ├── do.go                `smelt do` — applies transcode/check to a single file, DB-tracked (script primitive)
+│   ├── next.go              `smelt next` — claims the next queued file (script primitive)
 │   ├── finishrun.go         `smelt finish-run` — reconciles + closes a tracked run (script primitive)
 │   ├── serve.go             `smelt serve` — starts the HTTP API server (internal/server)
 │   ├── config.go            `smelt config init` — writes starter config.yaml
@@ -388,7 +389,8 @@ handlers.go: handleRunProgram
       │  load Program{} from DB (db.GetProgram)
       │  generate run_id (uuid)
       ▼
-exec.go: triggerRun(runID, program)
+exec.go: startProgram → triggerRun(runID, program)
+      │  409 if the program is already running; the runs row is created first
       │
       │  workflow.Render(program, Options{Binary: <this executable>,
       │                             DBSet: true, DBPath: <server's --db>})
@@ -400,12 +402,15 @@ exec.go: triggerRun(runID, program)
       ▼
   write script to <scripts-dir>/smelt-<run_id>.sh
   exec.Command("sh", scriptPath), SMELT_RUN_ID=<run_id>, stdout/stderr → <script>.log
-      │  s.procs.Store(runID, cmd.Process)   ← tracked for cancellation
+      │  s.procs.Store(runID, runProc)   ← tracked for cancellation; settled when it exits
       ▼
-  script runs: smelt each | while … smelt match … smelt do … done; smelt finish-run
+  script runs: smelt each; N workers: while smelt next … smelt match … smelt do … done; smelt finish-run
       │  each spawned smelt subcommand uses the inherited --db to write
       │  runs/jobs rows the server's own DB handle can read back
       ▼
+  scheduler.go fires the same path once a minute for programs whose cron matches
+  recoverRuns() on startup re-attaches live scripts and fails dead ones
+
   GET /api/runs/{id}  (polled by the dashboard every ~2s while running)
       reads the same runs/jobs rows via internal/db, independent of whether
       the subprocess is still alive

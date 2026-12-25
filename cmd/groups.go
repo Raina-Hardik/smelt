@@ -38,6 +38,7 @@ func init() {
 
 		doCmd:   groupCompose,
 		eachCmd: groupCompose,
+		nextCmd: groupCompose,
 
 		configCmd:    groupManage,
 		cleanCmd:     groupManage,

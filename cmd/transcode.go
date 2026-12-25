@@ -217,7 +217,7 @@ func addTranscodeFlags(cmd *cobra.Command) {
 	)
 	cmd.Flags().String(
 		"profile", "",
-		"named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See `smelt profiles`",
+		"named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'",
 	)
 	_ = cmd.RegisterFlagCompletionFunc("profile",
 		func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
