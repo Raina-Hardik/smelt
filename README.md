@@ -25,7 +25,7 @@ everything — fast, observable, and cancellable.
 - **Profiles** — ready-made flag sets (`web`, `web-hevc`, `archive`, `av1`, `mobile`) built into the binary; `smelt profiles` lists them, `smelt profiles show <name>` prints the exact flags each expands to, and `config.yaml` can override a built-in or add your own
 - **Workflows** — `smelt workflow` emits a schedulable, flock-guarded shell script (cron-friendly)
 - **Continuous watch** — `smelt watch` polls a directory on a timer and transcodes only new or changed files, using the same skip logic as a plain `transcode` run
-- **HTTP API** — `smelt serve` exposes per-file decision programs, run triggering, and live progress over REST for a dashboard WebUI. The API is spec-first: `api/openapi.yaml` is the contract, the server is generated from it, and it's served live at `GET /openapi.yaml` with an interactive Scalar reference UI at `GET /docs`
+- **Dashboard and HTTP API** — `smelt serve` has a web dashboard built in: live per-file progress, a rule builder with script preview, schedules, run history and logs. Everything it does goes through a REST API whose contract is `api/openapi.yaml`, served at `GET /openapi.yaml` with a reference at `GET /docs`
 - **Dry-run mode** — inspect the full transcode plan without touching any file
 - **In-place replacement** — atomically replaces originals after a confirmed successful transcode
 - **Context-aware cancellation** — Ctrl+C / `q` cleanly kills all in-flight ffmpeg processes and removes partial output
@@ -101,7 +101,7 @@ smelt workflow --src /mnt/media --inplace -o nightly.sh --schedule "0 3 * * *"
 # Watch a directory continuously, transcoding new files every 5 minutes
 smelt watch --src /mnt/media --codec h265 --interval 5m
 
-# Start the HTTP API for a dashboard WebUI (binds to localhost only by default)
+# Start the dashboard at http://127.0.0.1:7700 (localhost only by default)
 smelt serve --addr 127.0.0.1:7700
 
 # Generate a starter config.yaml
@@ -123,7 +123,7 @@ docker pull ghcr.io/raina-hardik/smelt:latest
 docker run --rm -v /mnt/media:/media ghcr.io/raina-hardik/smelt:latest \
     transcode --src /media --codec h265 --inplace -y
 
-# Run smelt serve for the dashboard WebUI: publish the port, and persist the
+# Run the dashboard: publish the port, and persist the
 # history DB and rendered program scripts outside the container
 docker run -d --name smelt-serve -p 127.0.0.1:7700:7700 \
     -e SMELT_API_TOKEN="$(openssl rand -hex 32 | tee smelt-token)" \
