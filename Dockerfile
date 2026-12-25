@@ -8,7 +8,7 @@
 #   - The CGO-disabled static binary runs fine against musl.
 #   - Alpine's ffmpeg lacks non-free encoders (e.g. libfdk_aac); hardware accel
 #     needs host device passthrough. Acceptable for a general-purpose image.
-FROM alpine:3.20
+FROM alpine:3.25
 
 RUN apk add --no-cache ffmpeg
 
