@@ -182,12 +182,22 @@ function Action({ rule, onChange }: { rule: DraftRule; onChange: (p: Partial<Dra
             <Labelled id={`${id}-sl`} label="Keep subtitles in" hint="such as eng; empty keeps all">
               <Input id={`${id}-sl`} aria-describedby={`${id}-sl-hint`} value={o.subLang} onChange={(e) => set({ subLang: e.target.value.replaceAll(" ", "") })} />
             </Labelled>
-            <div className="sm:col-span-2">
+            <Labelled id={`${id}-mh`} label="Limit height to" hint="such as 1080; smaller video is never enlarged">
+              <Input id={`${id}-mh`} aria-describedby={`${id}-mh-hint`} type="number" min={144} step={2} placeholder={o.profile ? fallback : "No limit"} value={o.maxHeight} onChange={(e) => set({ maxHeight: e.target.value })} />
+            </Labelled>
+            <div className="sm:col-span-2 lg:col-span-1">
               <Labelled id={`${id}-other`} label="Other flags" hint="any smelt transcode flag, such as --audio-codec aac">
                 <Input id={`${id}-other`} aria-describedby={`${id}-other-hint`} spellCheck={false} className="font-mono" value={o.other} onChange={(e) => set({ other: e.target.value })} />
               </Labelled>
             </div>
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={o.onlyIfSmaller} onChange={(e) => set({ onlyIfSmaller: e.target.checked })} />
+            <span>
+              Only keep files that got smaller
+              <span className="block text-muted-foreground">If the new file isn't smaller, it is discarded and the original stays as it was.</span>
+            </span>
+          </label>
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={o.inplace} onChange={(e) => set({ inplace: e.target.checked })} />
             <span>
