@@ -87,7 +87,8 @@ one-file-at-a-time loop and work without a history database.
 ### `smelt finish-run`
 
 Reconcile and close a tracked run. Marks any jobs still queued as `skipped`
-(no rule matched them), any jobs still running as `failed`, then sets the run's
+(no rule matched them), any jobs still running as `failed` (`skipped` if the run
+was cancelled), then sets the run's
 final status. This is emitted automatically at the end of every generated script;
 you rarely need to call it by hand.
 

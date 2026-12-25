@@ -255,7 +255,10 @@ func (p *Pool) RunTracked(
 	wrappedDone := func(f scanner.MediaFile, err error) {
 		if p.db != nil {
 			status, msg := "done", ""
-			if err != nil {
+			switch {
+			case err != nil && ctx.Err() != nil:
+				status, msg = "skipped", "cancelled"
+			case err != nil:
 				status, msg = "failed", err.Error()
 			}
 			_ = p.db.FinishJob(runID, f.Path, status, msg)
@@ -366,7 +369,7 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 		}
 	}
 	if err != nil {
-		p.record(f, dst, spec, time.Since(start), err)
+		p.record(ctx, f, dst, spec, time.Since(start), err)
 		return err
 	}
 
@@ -376,7 +379,7 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 	if p.cfg.InPlace {
 		if verr := verifyOutput(ctx, f.Path, tmp); verr != nil {
 			err = fmt.Errorf("refusing to replace %s: %w", f.Path, verr)
-			p.record(f, dst, spec, time.Since(start), err)
+			p.record(ctx, f, dst, spec, time.Since(start), err)
 			return err
 		}
 	}
@@ -392,7 +395,7 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 	if err = os.Rename(tmp, dst); err != nil {
 		return fmt.Errorf("rename %s -> %s: %w", tmp, dst, err)
 	}
-	p.record(f, dst, spec, time.Since(start), nil)
+	p.record(ctx, f, dst, spec, time.Since(start), nil)
 	return nil
 }
 
@@ -565,13 +568,16 @@ func (p *Pool) softwarePipeline(spec *ffmpeg.EncodeSpec) {
 }
 
 // record persists a transcode outcome to the history DB (no-op when DB is nil).
-func (p *Pool) record(f scanner.MediaFile, dst string, spec ffmpeg.EncodeSpec, elapsed time.Duration, transcodeErr error) {
+func (p *Pool) record(ctx context.Context, f scanner.MediaFile, dst string, spec ffmpeg.EncodeSpec, elapsed time.Duration, transcodeErr error) {
 	if p.db == nil {
 		return
 	}
 	var outSize int64
 	if fi, err := os.Stat(dst); err == nil {
 		outSize = fi.Size()
+	}
+	if transcodeErr != nil && ctx.Err() != nil {
+		return // stopped on request, which is not a failure of the file
 	}
 	status, errMsg := "done", ""
 	if transcodeErr != nil {
