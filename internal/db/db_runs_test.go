@@ -186,3 +186,42 @@ func TestCancelRun(t *testing.T) {
 		t.Fatalf("cancelled run should not appear in ActiveRuns")
 	}
 }
+
+func TestReconcileCancelledRunHasNoFailures(t *testing.T) {
+	d := openMemory(t)
+	files := []string{"/a", "/b", "/c"}
+	if err := d.StartRun("r", "n", len(files)); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddJobs("r", files); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.FinishJob("r", "/a", "done", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UpdateJob("r", "/b", "running", 0.4, "2x"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CancelRun("r"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ReconcileAndFinishRun("r"); err != nil {
+		t.Fatal(err)
+	}
+	run, err := d.GetRun("r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Status != "cancelled" || run.OK != 1 || run.Failed != 0 || run.Skipped != 2 {
+		t.Errorf("run = %+v, want cancelled with 1 ok, 0 failed, 2 skipped", run)
+	}
+	jobs, err := d.LiveJobs("r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range jobs[1:] {
+		if j.Status != "skipped" || j.Message != "cancelled" {
+			t.Errorf("%s = %s %q, want skipped, cancelled", j.SourcePath, j.Status, j.Message)
+		}
+	}
+}

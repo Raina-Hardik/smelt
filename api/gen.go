@@ -113,7 +113,9 @@ type Job struct {
 	ID int64 `json:"id"`
 
 	// Message Why the file failed or was skipped; empty otherwise.
-	Message    string    `json:"message"`
+	Message string `json:"message"`
+
+	// Pct Share of the file encoded so far, from 0 to 1.
 	Pct        float64   `json:"pct"`
 	SourcePath string    `json:"source_path"`
 	Speed      string    `json:"speed,omitempty"`

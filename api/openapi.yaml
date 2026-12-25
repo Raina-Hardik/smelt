@@ -564,6 +564,9 @@ components:
         pct:
           type: number
           format: double
+          minimum: 0
+          maximum: 1
+          description: Share of the file encoded so far, from 0 to 1.
         speed:
           type: string
           x-go-type-skip-optional-pointer: true
