@@ -47,10 +47,15 @@ type Config struct {
 	ChunkDuration    time.Duration // --chunk-duration: split sources into time ranges of ~this length (0 = off)
 	ChunkCooldown    time.Duration // --chunk-cooldown: pause between consecutive segments
 
-	AudioLangs   []string // --audio-lang: keep only audio in these languages (empty = all)
-	SubLangs     []string // --sub-lang: keep only subtitles in these languages (empty = all)
-	SubtitleMode string   // "copy" (default) | "drop"
-	DBPath       string   // path to the SQLite history database; "" disables the DB
+	AudioLangs []string // --audio-lang: keep only audio in these languages (empty = all)
+	SubLangs   []string // --sub-lang: keep only subtitles in these languages (empty = all)
+	MaxHeight  int      // --max-height: downscale taller video to this height (0 = never)
+
+	// OnlyIfSmaller discards an encode that did not shrink the file and leaves
+	// the original alone.
+	OnlyIfSmaller bool   // --only-if-smaller
+	SubtitleMode  string // "copy" (default) | "drop"
+	DBPath        string // path to the SQLite history database; "" disables the DB
 
 	// CLI-only flags (not in config.yaml)
 	DryRun    bool
@@ -154,7 +159,11 @@ func Load() *Config {
 		SubtitleMode: viper.GetString("transcode.subs"),
 		AudioLangs:   getStringSlice("transcode.audio_lang"),
 		SubLangs:     getStringSlice("transcode.sub_lang"),
-		DBPath:       viper.GetString("smelt.db"),
+		MaxHeight:    viper.GetInt("transcode.max_height"),
+
+		OnlyIfSmaller: viper.GetBool("transcode.only_if_smaller"),
+
+		DBPath: viper.GetString("smelt.db"),
 
 		DryRun:    viper.GetBool("transcode.dry_run"),
 		AssumeYes: viper.GetBool("smelt.assume_yes"),
@@ -196,6 +205,9 @@ func applyProfile() []string {
 	}
 	if p.Subs != "" {
 		viper.SetDefault("transcode.subs", p.Subs)
+	}
+	if p.MaxHeight > 0 {
+		viper.SetDefault("transcode.max_height", p.MaxHeight)
 	}
 	return p.ExtraArgs
 }
@@ -245,10 +257,34 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("--audio-lang/--sub-lang: %w", err)
 		}
 	}
+	if c.MaxHeight != 0 {
+		if c.MaxHeight < 144 || c.MaxHeight%2 != 0 {
+			return fmt.Errorf("--max-height %d must be 0 (off) or an even number of at least 144", c.MaxHeight)
+		}
+		if hasVideoFilter(c.ExtraArgs) {
+			from := ""
+			if p, ok := ResolveProfile(c.Profile); ok && p.MaxHeight == c.MaxHeight {
+				from = fmt.Sprintf(" (profile %q sets --max-height %d; clear it with --max-height 0)", c.Profile, c.MaxHeight)
+			}
+			return fmt.Errorf("--max-height cannot be combined with a -vf or -filter:v --ffmpeg-arg, which would replace it%s", from)
+		}
+	}
 	switch strings.ToLower(c.SubtitleMode) {
 	case "", "copy", "drop":
 	default:
 		return fmt.Errorf("unknown --subs %q; valid: copy, drop", c.SubtitleMode)
 	}
 	return nil
+}
+
+// hasVideoFilter reports whether raw ffmpeg args set their own video filter
+// chain, which replaces the one smelt builds.
+func hasVideoFilter(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "-vf", "-filter:v", "-filter:v:0", "-filter_complex", "-lavfi":
+			return true
+		}
+	}
+	return false
 }

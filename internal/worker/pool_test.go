@@ -183,7 +183,7 @@ func TestPlanInplaceSmartSkip(t *testing.T) {
 			return "", errors.New("probe failed") // unknown → keep
 		}
 	}
-	todo, skipped := planInplace(files, cfg, nil, probe)
+	todo, skipped := planInplace(files, cfg, nil, probe, nil)
 	if skipped != 1 || len(todo) != 2 {
 		t.Fatalf("smart-skip: (todo %d, skipped %d), want (2, 1)", len(todo), skipped)
 	}
@@ -201,7 +201,7 @@ func TestPlanInplaceSkipHardlinked(t *testing.T) {
 		{Path: "/x/solo.mkv", Links: 1},   // single link, h264 → keep
 	}
 	probe := func(string) (string, error) { return "h264", nil }
-	todo, skipped := planInplace(files, cfg, nil, probe)
+	todo, skipped := planInplace(files, cfg, nil, probe, nil)
 	if skipped != 1 || len(todo) != 1 || todo[0].Path != "/x/solo.mkv" {
 		t.Fatalf("skip-hardlinked: (todo %v, skipped %d), want ([solo], 1)", todo, skipped)
 	}
@@ -211,7 +211,7 @@ func TestPlanInplaceSkipHardlinked(t *testing.T) {
 func TestPlanInplaceHardlinkedKeptByDefault(t *testing.T) {
 	cfg := &config.Config{Codec: "h265", InPlace: true}
 	files := []scanner.MediaFile{{Path: "/x/linked.mkv", Links: 5}}
-	todo, skipped := planInplace(files, cfg, nil, func(string) (string, error) { return "h264", nil })
+	todo, skipped := planInplace(files, cfg, nil, func(string) (string, error) { return "h264", nil }, nil)
 	if skipped != 0 || len(todo) != 1 {
 		t.Errorf("default: (todo %d, skipped %d), want (1, 0)", len(todo), skipped)
 	}
@@ -222,7 +222,7 @@ func TestPlanInplaceForceKeepsAll(t *testing.T) {
 	cfg := &config.Config{Codec: "h265", InPlace: true, Force: true}
 	files := []scanner.MediaFile{{Path: "/x/a.mkv"}, {Path: "/x/b.mkv"}}
 	probed := false
-	todo, skipped := planInplace(files, cfg, nil, func(string) (string, error) { probed = true; return "hevc", nil })
+	todo, skipped := planInplace(files, cfg, nil, func(string) (string, error) { probed = true; return "hevc", nil }, nil)
 	if skipped != 0 || len(todo) != 2 || probed {
 		t.Errorf("force: (todo %d, skipped %d, probed %v), want (2, 0, false)", len(todo), skipped, probed)
 	}

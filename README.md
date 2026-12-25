@@ -22,6 +22,7 @@ everything — fast, observable, and cancellable.
 - **Container conversion** — retarget the container with `--to mp4|mkv|webm` (mp4 gets faststart + hvc1)
 - **Idempotent re-runs** — skips files already produced, or (with `--inplace`) files already in the target codec
 - **Hardlink-aware** — `--skip-hardlinked` spares files hardlinked elsewhere (e.g. a seedbox/ARR setup)
+- **Never makes files bigger** — `--only-if-smaller` discards an encode that did not shrink the file and remembers not to retry it; `--max-height 1080` downscales only what is taller
 - **Profiles** — ready-made flag sets (`web`, `web-hevc`, `archive`, `av1`, `mobile`) built into the binary; `smelt profiles` lists them, `smelt profiles show <name>` prints the exact flags each expands to, and `config.yaml` can override a built-in or add your own
 - **Workflows** — `smelt workflow` emits a schedulable, flock-guarded shell script (cron-friendly)
 - **Continuous watch** — `smelt watch` polls a directory on a timer and transcodes only new or changed files, using the same skip logic as a plain `transcode` run
@@ -141,12 +142,11 @@ don't trust. Requests that carry a cross-site `Origin`, or a non-loopback `Host`
 while bound to loopback, are refused, and request bodies must be
 `application/json`.
 
-The image has no hardware-acceleration device passthrough configured by
-default; add `--device /dev/dri` (VAAPI/QSV) or the NVIDIA container runtime
-(CUDA/NVENC) if you need `--hwaccel` — and hardware decode with it — inside
-the container. Alpine's ffmpeg build may also lack hardware acceleration
-support entirely; smelt's functional probes make this safe (everything falls
-back to software), it just won't be accelerated.
+**Intel GPUs** work in the `linux/amd64` image: add `--device /dev/dri` and
+smelt encodes, decodes and scales with Quick Sync or VAAPI. When running as a
+non-root user, also add the device's group if it isn't world-readable:
+`--group-add "$(stat -c %g /dev/dri/renderD128)"`. AMD and NVIDIA drivers are
+not included. Without a usable GPU, smelt falls back to software.
 
 For a self-hosted `smelt serve`, `docker-compose.yml` at the repo root wraps
 the equivalent `docker run` with a healthcheck against `/api/health` and runs
@@ -187,7 +187,7 @@ profiles:
     crf: 22
     preset: slow
     to: mkv
-    extra_args: ["-vf", "scale=-2:1080"]
+    max_height: 1080
 ```
 
 Most config keys can also be set via a `SMELT_`-prefixed environment variable

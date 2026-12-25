@@ -556,6 +556,14 @@ func (m Model) handleComplete(msg completeMsg) (tea.Model, tea.Cmd) {
 		m.logs = append(m.logs, fmt.Sprintf("✓ %s", name))
 		m.list.SetItem(idx, listEntry{name: name, status: statusDone})
 
+	case worker.KeptOriginal(msg.err):
+		m.fileItems[idx].status = statusDone
+		m.fileItems[idx].percent = 1
+		_ = m.fileItems[idx].prog.SetPercent(1)
+		m.done++
+		m.logs = append(m.logs, fmt.Sprintf("- %s: %v", name, msg.err))
+		m.list.SetItem(idx, listEntry{name: name, status: statusDone})
+
 	case m.cancelling:
 		// A failure that arrives after the user asked to quit is a cancellation,
 		// not a real error — don't paint it red or inflate the error count.

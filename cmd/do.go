@@ -118,13 +118,7 @@ func doTranscode(cmd *cobra.Command, path string) error {
 	if runID != "" && database != nil {
 		pool.RunTracked(cmd.Context(), files, runID,
 			nil,
-			func(mf scanner.MediaFile, e error) {
-				if e != nil {
-					log.Error().Err(e).Str("file", mf.Path).Msg("failed")
-				} else {
-					log.Info().Str("file", mf.Path).Msg("done")
-				}
-			},
+			worker.LogOutcome,
 		)
 		return nil
 	}

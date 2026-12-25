@@ -35,6 +35,8 @@ type EncodeSpec struct {
 	Container     string   // output container (e.g. mp4); drives container-specific muxer flags
 	Encoder       string   // resolved concrete encoder (e.g. hevc_nvenc); empty → software from Codec
 	Backend       string   // hw backend (nvenc|qsv|vaapi|amf|videotoolbox); "" → software
+	ScaleWidth    int      // output width matching ScaleHeight; only backends that cannot derive it use it
+	ScaleHeight   int      // downscale to this height, keeping the aspect ratio; 0 = keep the source size
 	AudioCodec    string   // audio codec alias (aac|opus|…) or "copy"/"" to stream-copy
 	AudioBitrate  string   // e.g. "192k"; applied only when re-encoding audio
 	SubtitleMode  string   // "copy" (default) | "drop"; controls subtitle stream handling
@@ -265,17 +267,46 @@ func preInputArgs(spec EncodeSpec) []string {
 // With hardware decode, frames are already device surfaces — no filter. The
 // software-decode VAAPI upload is bit-depth aware: nv12 (8-bit) / p010
 // (10-bit), so 10-bit sources are not silently flattened to 8-bit.
+//
+// Downscaling (ScaleHeight) runs on whichever side holds the frames. scale_qsv
+// has no "-2" (even, aspect-preserving) width, so the caller supplies one.
 func videoFilterArgs(spec EncodeSpec) []string {
-	if spec.DecodeBackend != "" {
+	scale := spec.ScaleHeight > 0
+	switch spec.DecodeBackend {
+	case "":
+	case "vaapi":
+		if scale {
+			return []string{"-vf", fmt.Sprintf("scale_vaapi=w=-2:h=%d", spec.ScaleHeight)}
+		}
+		return nil
+	case "qsv":
+		if scale {
+			return []string{"-vf", fmt.Sprintf("scale_qsv=w=%d:h=%d", spec.ScaleWidth, spec.ScaleHeight)}
+		}
+		return nil
+	case "nvenc":
+		if scale {
+			return []string{"-vf", fmt.Sprintf("scale_cuda=w=-2:h=%d", spec.ScaleHeight)}
+		}
+		return nil
+	default:
 		return nil
 	}
-	if spec.Backend == "vaapi" {
-		if spec.SourceBitDepth == 10 {
-			return []string{"-vf", "format=p010,hwupload"}
-		}
-		return []string{"-vf", "format=nv12,hwupload"}
+	var filters []string
+	if scale {
+		filters = append(filters, fmt.Sprintf("scale=-2:%d", spec.ScaleHeight))
 	}
-	return nil
+	if spec.Backend == "vaapi" {
+		format := "format=nv12"
+		if spec.SourceBitDepth == 10 {
+			format = "format=p010"
+		}
+		filters = append(filters, format, "hwupload")
+	}
+	if len(filters) == 0 {
+		return nil
+	}
+	return []string{"-vf", strings.Join(filters, ",")}
 }
 
 // tenBitProfileArgs is the per-encoder-family flag that selects a 10-bit
@@ -793,11 +824,11 @@ func parseAttrs(out string) *FileAttrs {
 				a.BitDepth = bitDepthFromPixFmt(v)
 			}
 		case "height":
-			if lastType == "video" {
+			if lastType == "video" && a.Height == 0 { // later video streams are cover art
 				a.Height, _ = strconv.ParseInt(v, 10, 64)
 			}
 		case "width":
-			if lastType == "video" {
+			if lastType == "video" && a.Width == 0 {
 				a.Width, _ = strconv.ParseInt(v, 10, 64)
 			}
 		case "bit_rate":

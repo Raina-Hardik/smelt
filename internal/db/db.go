@@ -203,13 +203,15 @@ func (d *DB) Insert(r Record) error {
 	return err
 }
 
-// IsDone reports whether path has a 'done' transcode record with a matching
-// mtime, meaning the file was successfully transcoded and hasn't changed since.
-func (d *DB) IsDone(path string, mtime int64) bool {
+// KeptOriginal reports whether an earlier encode of this exact file to codec was
+// discarded for not being smaller. Such a record names the source as its own
+// output; one for a file written elsewhere (or since replaced) does not match.
+func (d *DB) KeptOriginal(path string, mtime int64, codec string) bool {
 	var n int
 	err := d.db.QueryRow(
-		`SELECT 1 FROM transcodes WHERE source_path=? AND source_mtime=? AND status='done' LIMIT 1`,
-		path, mtime,
+		`SELECT 1 FROM transcodes WHERE source_path=? AND source_mtime=? AND status='done'
+		 AND output_path=source_path AND output_size=source_size AND target_codec=? LIMIT 1`,
+		path, mtime, codec,
 	).Scan(&n)
 	return err == nil && n == 1
 }

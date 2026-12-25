@@ -26,6 +26,7 @@ type Profile struct {
 	AudioBitrate string   // --audio-bitrate
 	Container    string   // --to
 	Subs         string   // --subs
+	MaxHeight    int      // --max-height
 	ExtraArgs    []string // --ffmpeg-arg (repeatable), prepended before CLI --ffmpeg-arg
 }
 
@@ -86,7 +87,8 @@ var builtinProfiles = map[string]Profile{
 		AudioCodec:   "aac",
 		AudioBitrate: "96k",
 		Container:    "mp4",
-		ExtraArgs:    []string{"-vf", "scale=-2:720", "-movflags", "+faststart"},
+		MaxHeight:    720,
+		ExtraArgs:    []string{"-movflags", "+faststart"},
 	},
 }
 
@@ -185,6 +187,12 @@ func ResolveProfile(name string) (Profile, bool) {
 		}
 		if viper.IsSet(base + ".extra_args") {
 			p.ExtraArgs = viper.GetStringSlice(base + ".extra_args")
+			if hasVideoFilter(p.ExtraArgs) {
+				p.MaxHeight = 0 // the user's own filter chain replaces the built-in's downscale
+			}
+		}
+		if viper.IsSet(base + ".max_height") {
+			p.MaxHeight = viper.GetInt(base + ".max_height")
 		}
 	}
 	return p, true

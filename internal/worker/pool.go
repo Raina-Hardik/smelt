@@ -195,7 +195,7 @@ func (p *Pool) Run(ctx context.Context, files []scanner.MediaFile) error {
 		Msg("encoder selected")
 	LogResourceProfile(enc, backend, p.cfg.DecodeThreads, p.cfg.HWDecode)
 
-	var failed atomic.Int64
+	var failed, kept atomic.Int64
 
 	p.RunWithCallbacks(ctx, files,
 		func(ev ffmpeg.ProgressEvent) {
@@ -207,18 +207,21 @@ func (p *Pool) Run(ctx context.Context, files []scanner.MediaFile) error {
 				Msg("progress")
 		},
 		func(f scanner.MediaFile, err error) {
-			if err != nil {
+			LogOutcome(f, err)
+			switch {
+			case err == nil:
+			case KeptOriginal(err):
+				kept.Add(1)
+			default:
 				failed.Add(1)
-				log.Error().Err(err).Str("file", f.Path).Msg("failed")
-			} else {
-				log.Info().Str("file", f.Path).Msg("done")
 			}
 		},
 	)
 
 	errCount := int(failed.Load())
 	log.Info().
-		Int("ok", len(files)-errCount).
+		Int("ok", len(files)-errCount-int(kept.Load())).
+		Int("kept_original", int(kept.Load())).
 		Int("failed", errCount).
 		Dur("elapsed", time.Since(start)).
 		Msg("transcode complete")
@@ -258,6 +261,8 @@ func (p *Pool) RunTracked(
 			switch {
 			case err != nil && ctx.Err() != nil:
 				status, msg = "skipped", "cancelled"
+			case KeptOriginal(err):
+				status, msg = "skipped", err.Error()
 			case err != nil:
 				status, msg = "failed", err.Error()
 			}
@@ -348,6 +353,9 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 	if err = p.selectTracks(ctx, f.Path, &spec); err != nil {
 		return err
 	}
+	if err = p.applyMaxHeight(ctx, f.Path, attrs, &spec); err != nil {
+		return err
+	}
 	p.checkChunkable(&spec)
 
 	start := time.Now()
@@ -384,6 +392,19 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 		}
 	}
 
+	if p.cfg.OnlyIfSmaller {
+		fi, serr := os.Stat(tmp)
+		if serr != nil {
+			err = fmt.Errorf("output missing: %w", serr)
+			return err
+		}
+		if src, serr := os.Stat(f.Path); serr == nil && fi.Size() >= src.Size() {
+			err = &notSmallerError{newSize: fi.Size(), srcSize: src.Size()}
+			p.recordKept(f, spec, time.Since(start))
+			return err
+		}
+	}
+
 	// Preserve the source file's permission bits on the output so that
 	// restricted files (e.g. 0600) are not silently opened up after transcode.
 	if f.Mode != 0 {
@@ -396,6 +417,72 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 		return fmt.Errorf("rename %s -> %s: %w", tmp, dst, err)
 	}
 	p.record(ctx, f, dst, spec, time.Since(start), nil)
+	return nil
+}
+
+// notSmallerError ends a file whose encode did not shrink it under
+// --only-if-smaller. The original is untouched, so it is not a failure.
+type notSmallerError struct{ newSize, srcSize int64 }
+
+func (e *notSmallerError) Error() string {
+	return fmt.Sprintf("kept the original: the new file was not smaller (%.1f MB, original %.1f MB)", float64(e.newSize)/1e6, float64(e.srcSize)/1e6)
+}
+
+// KeptOriginal reports whether err means the encode was discarded for not
+// being smaller, rather than having failed.
+func KeptOriginal(err error) bool {
+	var e *notSmallerError
+	return errors.As(err, &e)
+}
+
+// LogOutcome logs how one file ended.
+func LogOutcome(f scanner.MediaFile, err error) {
+	switch {
+	case err == nil:
+		log.Info().Str("file", f.Path).Msg("done")
+	case KeptOriginal(err):
+		log.Info().Str("file", f.Path).Msg(err.Error())
+	default:
+		log.Error().Err(err).Str("file", f.Path).Msg("failed")
+	}
+}
+
+// recordKept remembers a discarded encode so later runs don't repeat it: the
+// record names the source as its own, same-sized output (see db.KeptOriginal).
+func (p *Pool) recordKept(f scanner.MediaFile, spec ffmpeg.EncodeSpec, elapsed time.Duration) {
+	if p.db == nil {
+		return
+	}
+	if err := p.db.Insert(db.Record{
+		SourcePath: f.Path, SourceMtime: f.Mtime, SourceSize: f.Size,
+		OutputPath: f.Path, OutputSize: f.Size,
+		TargetCodec: spec.Codec, Encoder: spec.Encoder, Backend: spec.Backend,
+		CRF: spec.CRF, Preset: spec.Preset, ElapsedMs: elapsed.Milliseconds(),
+		Status: "done", CompletedAt: time.Now(),
+	}); err != nil {
+		log.Warn().Err(err).Str("file", f.Path).Msg("db: failed to record kept original")
+	}
+}
+
+// applyMaxHeight sets the downscale for a source taller than --max-height.
+// attrs may be nil (software runs don't probe). A failed probe is an error:
+// the caller asked for a size limit that could not be checked.
+func (p *Pool) applyMaxHeight(ctx context.Context, path string, attrs *ffmpeg.FileAttrs, spec *ffmpeg.EncodeSpec) error {
+	limit := int64(p.cfg.MaxHeight)
+	if limit <= 0 {
+		return nil
+	}
+	if attrs == nil {
+		var err error
+		if attrs, err = probeAttrs(ctx, path); err != nil {
+			return fmt.Errorf("read video size for --max-height: %w", err)
+		}
+	}
+	if attrs.Height <= limit {
+		return nil
+	}
+	spec.ScaleHeight = int(limit)
+	spec.ScaleWidth = max(2, int((attrs.Width*limit+attrs.Height)/(2*attrs.Height))*2)
 	return nil
 }
 
@@ -639,6 +726,9 @@ func Plan(ctx context.Context, files []scanner.MediaFile, cfg *config.Config, da
 		var inplaceSkipped int
 		todo, inplaceSkipped = planInplace(own, cfg, database, func(p string) (string, error) {
 			return ffmpeg.ProbeVideoCodec(ctx, p)
+		}, func(p string) bool {
+			attrs, err := probeAttrs(ctx, p)
+			return err == nil && attrs.Height > int64(cfg.MaxHeight)
 		})
 		skipped += inplaceSkipped
 	} else {
@@ -657,6 +747,10 @@ func Plan(ctx context.Context, files []scanner.MediaFile, cfg *config.Config, da
 			}
 			if !cfg.Force {
 				if _, err := os.Stat(OutputPath(f, cfg)); err == nil {
+					skipped++
+					continue
+				}
+				if keptBefore(f, cfg, database) {
 					skipped++
 					continue
 				}
@@ -690,8 +784,8 @@ func Plan(ctx context.Context, files []scanner.MediaFile, cfg *config.Config, da
 // planInplace keeps only files that aren't already in the target codec. The
 // probe is injected for testability. On probe failure (or an unknown target)
 // the file is kept — better to attempt a transcode than to wrongly skip.
-// DB-based skip (matched mtime) short-circuits the ffprobe call on re-runs.
-func planInplace(files []scanner.MediaFile, cfg *config.Config, database *db.DB, probe func(string) (string, error)) (todo []scanner.MediaFile, skipped int) {
+// tooTall is only asked under --max-height, about files already in the codec.
+func planInplace(files []scanner.MediaFile, cfg *config.Config, database *db.DB, probe func(string) (string, error), tooTall func(string) bool) (todo []scanner.MediaFile, skipped int) {
 	if cfg.Force {
 		return files, 0
 	}
@@ -704,15 +798,13 @@ func planInplace(files []scanner.MediaFile, cfg *config.Config, database *db.DB,
 			skipped++
 			continue
 		}
-		// DB fast-path: if we have a completed record for this exact file version,
-		// skip without probing (avoids re-running ffprobe on every re-run).
-		if database != nil && database.IsDone(f.Path, f.Mtime) {
+		if keptBefore(f, cfg, database) {
 			skipped++
 			continue
 		}
 		if needProbe {
 			if cur, err := probe(f.Path); err == nil {
-				if target != "" && cur == target {
+				if target != "" && cur == target && (cfg.MaxHeight <= 0 || !tooTall(f.Path)) {
 					skipped++
 					continue
 				}
@@ -725,6 +817,12 @@ func planInplace(files []scanner.MediaFile, cfg *config.Config, database *db.DB,
 		todo = append(todo, f)
 	}
 	return todo, skipped
+}
+
+// keptBefore reports whether --only-if-smaller already discarded an encode of
+// this exact file version, so trying again would waste the same work.
+func keptBefore(f scanner.MediaFile, cfg *config.Config, database *db.DB) bool {
+	return cfg.OnlyIfSmaller && database != nil && database.KeptOriginal(f.Path, f.Mtime, cfg.Codec)
 }
 
 // isSkippedSource reports whether cur matches any codec name in the skip list.

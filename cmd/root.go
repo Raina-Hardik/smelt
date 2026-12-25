@@ -107,6 +107,8 @@ var envVarBindings = map[string]string{
 	"transcode.inplace":            "SMELT_INPLACE",
 	"transcode.skip_hardlinked":    "SMELT_SKIP_HARDLINKED",
 	"transcode.force":              "SMELT_FORCE",
+	"transcode.max_height":         "SMELT_MAX_HEIGHT",
+	"transcode.only_if_smaller":    "SMELT_ONLY_IF_SMALLER",
 	"transcode.to":                 "SMELT_TO",
 	"transcode.output_dir":         "SMELT_OUTPUT_DIR",
 	"transcode.suffix":             "SMELT_SUFFIX",

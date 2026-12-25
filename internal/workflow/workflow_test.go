@@ -41,6 +41,8 @@ func TestScriptConditionalFlags(t *testing.T) {
 	cfg.InPlace = true
 	cfg.SkipHardlinked = true
 	cfg.Force = true
+	cfg.MaxHeight = 1080
+	cfg.OnlyIfSmaller = true
 	cfg.Container = "mp4"
 	cfg.OutputDir = "" // inplace + output-dir are mutually exclusive; leave unset
 	cfg.AudioBitrate = "192k"
@@ -48,6 +50,7 @@ func TestScriptConditionalFlags(t *testing.T) {
 
 	s := Script(cfg, Options{})
 	for _, w := range []string{
+		"--max-height '1080'", "--only-if-smaller",
 		"--inplace", "--skip-hardlinked", "--force", "--to 'mp4'",
 		"--audio-bitrate '192k'", "--ffmpeg-arg '-vf'", "--ffmpeg-arg 'scale=1280:-2'",
 		"--assume-yes", // inplace must run non-interactively

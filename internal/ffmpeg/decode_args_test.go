@@ -102,6 +102,34 @@ func TestDecodeArgMatrix(t *testing.T) {
 			nil,
 			[]string{"-c:v", "libx265", "-crf", "23"},
 		},
+		{
+			"vaapi hw-decode downscale stays on the GPU",
+			EncodeSpec{Encoder: "hevc_vaapi", Backend: "vaapi", DecodeBackend: "vaapi", CRF: 24, ScaleWidth: 2582, ScaleHeight: 1080},
+			hwDecodeArgs("vaapi"),
+			[]string{"-vf", "scale_vaapi=w=-2:h=1080"},
+			[]string{"-c:v", "hevc_vaapi", "-rc_mode", "CQP", "-qp", "24"},
+		},
+		{
+			"vaapi sw-decode scales before the upload",
+			EncodeSpec{Encoder: "hevc_vaapi", Backend: "vaapi", SourceBitDepth: 8, CRF: 24, ScaleWidth: 2582, ScaleHeight: 1080},
+			[]string{"-vaapi_device", vaapiDevice()},
+			[]string{"-vf", "scale=-2:1080,format=nv12,hwupload"},
+			[]string{"-c:v", "hevc_vaapi", "-rc_mode", "CQP", "-qp", "24"},
+		},
+		{
+			"nvenc hw-decode downscale",
+			EncodeSpec{Encoder: "hevc_nvenc", Backend: "nvenc", DecodeBackend: "nvenc", CRF: 23, ScaleWidth: 2582, ScaleHeight: 1080},
+			hwDecodeArgs("nvenc"),
+			[]string{"-vf", "scale_cuda=w=-2:h=1080"},
+			[]string{"-c:v", "hevc_nvenc", "-rc", "vbr", "-cq", "23"},
+		},
+		{
+			"software downscale",
+			EncodeSpec{Codec: "h265", CRF: 23, ScaleWidth: 2582, ScaleHeight: 1080},
+			nil,
+			[]string{"-vf", "scale=-2:1080"},
+			[]string{"-c:v", "libx265", "-crf", "23"},
+		},
 	}
 	for _, c := range cases {
 		if got := preInputArgs(c.spec); !reflect.DeepEqual(got, c.wantPre) {
