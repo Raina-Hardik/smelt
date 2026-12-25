@@ -615,28 +615,36 @@ func ProbeHealth(ctx context.Context, path string) (*FileHealth, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseHealth(string(out)), nil
+}
+
+// parseHealth reads ffprobe's default-format key=value output. ffprobe prints
+// each stream's codec_name before its codec_type regardless of the order they
+// are requested in, so the name is held until the type that follows it.
+func parseHealth(out string) *FileHealth {
 	info := &FileHealth{}
-	var lastType string
-	for _, line := range strings.Split(string(out), "\n") {
-		k, v, ok := strings.Cut(line, "=")
+	var pendingName string
+	for _, line := range strings.Split(out, "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
 			continue
 		}
 		switch k {
-		case "codec_type":
-			lastType = v
 		case "codec_name":
-			if lastType == "video" && !info.HasVideo {
+			pendingName = v
+		case "codec_type":
+			if v == "video" && !info.HasVideo {
 				info.HasVideo = true
-				info.VideoCodec = v
+				info.VideoCodec = pendingName
 			}
+			pendingName = ""
 		case "duration":
 			if secs, err := strconv.ParseFloat(v, 64); err == nil {
 				info.Duration = time.Duration(secs * float64(time.Second))
 			}
 		}
 	}
-	return info, nil
+	return info
 }
 
 // ProbeDolbyVision reports whether the primary video stream carries a Dolby
