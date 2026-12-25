@@ -2,11 +2,13 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -96,6 +98,35 @@ CREATE TABLE IF NOT EXISTS programs (
 );
 `
 
+// addedColumns lists columns introduced after a table first shipped. CREATE
+// TABLE IF NOT EXISTS leaves existing databases alone, so Open adds these.
+var addedColumns = []struct{ table, column, def string }{
+	{"runs", "program_id", "TEXT NOT NULL DEFAULT ''"},
+	{"runs", "pid", "INTEGER NOT NULL DEFAULT 0"},
+	{"runs", "message", "TEXT NOT NULL DEFAULT ''"},
+	{"jobs", "message", "TEXT NOT NULL DEFAULT ''"},
+}
+
+func migrate(conn *sql.DB) error {
+	for _, c := range addedColumns {
+		var n int
+		if err := conn.QueryRow(
+			`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.column,
+		).Scan(&n); err != nil {
+			return fmt.Errorf("inspect %s.%s: %w", c.table, c.column, err)
+		}
+		if n > 0 {
+			continue
+		}
+		_, err := conn.Exec("ALTER TABLE " + c.table + " ADD COLUMN " + c.column + " " + c.def)
+		// Another smelt process may have added it between the check and here.
+		if err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+			return fmt.Errorf("add %s.%s: %w", c.table, c.column, err)
+		}
+	}
+	return nil
+}
+
 // connPragmas are applied to every connection the pool opens, via the DSN.
 // Running them once with Exec only configures whichever pooled connection
 // happens to serve it: all others would have busy_timeout=0 and
@@ -132,6 +163,10 @@ func Open(path string) (*DB, error) {
 		return nil, err
 	}
 	if _, err := conn.Exec(schema); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	if err := migrate(conn); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
@@ -217,7 +252,12 @@ type RunRecord struct {
 	OK         int
 	Failed     int
 	Skipped    int
+	ProgramID  string // stored program the server started this run for, or ""
+	PID        int    // script process the server started, or 0
+	Message    string // why the run ended abnormally, or ""
 }
+
+const runCols = `run_id, name, started_at, finished_at, status, total, ok, failed, skipped, program_id, pid, message`
 
 // JobRecord is a row from the jobs table.
 type JobRecord struct {
@@ -227,16 +267,72 @@ type JobRecord struct {
 	Status     string
 	Pct        float64
 	Speed      string
+	Message    string // why the job failed or was skipped, or ""
 	UpdatedAt  time.Time
 }
 
-// StartRun inserts a run row with status='running'. Call before dispatching files.
+// StartRun registers a run with status='running'. Call before dispatching files.
+// A row the server already created with CreateRun is filled in rather than
+// duplicated; any other existing run with this ID is an error.
 func (d *DB) StartRun(runID, name string, total int) error {
+	res, err := d.db.Exec(
+		`INSERT INTO runs (run_id, name, started_at, status, total) VALUES (?,?,?,'running',?)
+		 ON CONFLICT(run_id) DO UPDATE SET total=excluded.total
+		 WHERE runs.status='running' AND runs.program_id<>'' AND runs.total=0`,
+		runID, name, time.Now().Unix(), total,
+	)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return fmt.Errorf("run %s already exists", runID)
+	}
+	return nil
+}
+
+// CreateRun registers a run the server is about to start for a stored program,
+// before the script has scanned anything.
+func (d *DB) CreateRun(runID, programID, name string) error {
 	_, err := d.db.Exec(
-		`INSERT INTO runs (run_id, name, started_at, status, total) VALUES (?,?,?,?,?)`,
-		runID, name, time.Now().Unix(), "running", total,
+		`INSERT INTO runs (run_id, program_id, name, started_at, status) VALUES (?,?,?,?,'running')`,
+		runID, programID, name, time.Now().Unix(),
 	)
 	return err
+}
+
+// ActiveRunForProgram returns the ID of the program's running run, or "".
+func (d *DB) ActiveRunForProgram(programID string) (string, error) {
+	var id string
+	err := d.db.QueryRow(
+		`SELECT run_id FROM runs WHERE program_id=? AND status='running' LIMIT 1`, programID,
+	).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+// SetRunPID records the script process behind a run, so a restarted server can
+// tell whether it is still alive.
+func (d *DB) SetRunPID(runID string, pid int) error {
+	_, err := d.db.Exec(`UPDATE runs SET pid=? WHERE run_id=?`, pid, runID)
+	return err
+}
+
+// FailRun closes a run that ended without finish-run, recording why. Runs that
+// are no longer 'running' are left alone.
+func (d *DB) FailRun(runID, message string) error {
+	res, err := d.db.Exec(
+		`UPDATE runs SET status='failed', message=?, finished_at=? WHERE run_id=? AND status='running'`,
+		message, time.Now().Unix(), runID,
+	)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	return d.ReconcileAndFinishRun(runID)
 }
 
 // FinishRun updates a run's counters and marks it done or failed.
@@ -252,10 +348,10 @@ func (d *DB) FinishRun(runID string, ok, failed, skipped int) error {
 	return err
 }
 
-// CancelRun marks a run as cancelled.
+// CancelRun marks a run as cancelled. A run that already finished is left alone.
 func (d *DB) CancelRun(runID string) error {
 	_, err := d.db.Exec(
-		`UPDATE runs SET status='cancelled', finished_at=? WHERE run_id=?`,
+		`UPDATE runs SET status='cancelled', finished_at=? WHERE run_id=? AND status='running'`,
 		time.Now().Unix(), runID,
 	)
 	return err
@@ -265,6 +361,8 @@ func (d *DB) CancelRun(runID string) error {
 // Jobs still 'queued' (no rule matched them) become 'skipped'; jobs left
 // 'running' (a worker died mid-encode) become 'failed'. The run's ok/failed/
 // skipped counters and final status are then set from the reconciled job rows.
+// A run already closed as cancelled or failed keeps that status and only has
+// its counters brought up to date.
 func (d *DB) ReconcileAndFinishRun(runID string) error {
 	now := time.Now().Unix()
 	if _, err := d.db.Exec(
@@ -274,7 +372,7 @@ func (d *DB) ReconcileAndFinishRun(runID string) error {
 		return fmt.Errorf("reconcile queued jobs: %w", err)
 	}
 	if _, err := d.db.Exec(
-		`UPDATE jobs SET status='failed', updated_at=? WHERE run_id=? AND status='running'`,
+		`UPDATE jobs SET status='failed', message='interrupted', updated_at=? WHERE run_id=? AND status='running'`,
 		now, runID,
 	); err != nil {
 		return fmt.Errorf("reconcile running jobs: %w", err)
@@ -305,7 +403,10 @@ func (d *DB) ReconcileAndFinishRun(runID string) error {
 		status = "failed"
 	}
 	if _, err := d.db.Exec(
-		`UPDATE runs SET status=?, ok=?, failed=?, skipped=?, finished_at=? WHERE run_id=?`,
+		`UPDATE runs SET
+			status=CASE WHEN status IN ('cancelled','failed') THEN status ELSE ? END,
+			ok=?, failed=?, skipped=?, finished_at=COALESCE(finished_at, ?)
+		 WHERE run_id=?`,
 		status, ok, failed, skipped, now, runID,
 	); err != nil {
 		return fmt.Errorf("finish run: %w", err)
@@ -342,10 +443,29 @@ func (d *DB) UpdateJob(runID, sourcePath, status string, pct float64, speed stri
 	return err
 }
 
+// maxMessage bounds stored job messages; ffmpeg errors can carry long output.
+const maxMessage = 2000
+
+// FinishJob records a job's final status. message says why it failed or was
+// skipped; pct is only advanced for completed jobs, so a failed one still
+// shows how far it got.
+func (d *DB) FinishJob(runID, sourcePath, status, message string) error {
+	if r := []rune(message); len(r) > maxMessage {
+		message = "…" + string(r[len(r)-maxMessage:])
+	}
+	_, err := d.db.Exec(`
+		UPDATE jobs SET status=?, message=?, speed='', updated_at=?,
+			pct=CASE WHEN ?='done' THEN 1.0 ELSE pct END
+		WHERE run_id=? AND source_path=?`,
+		status, message, time.Now().Unix(), status, runID, sourcePath,
+	)
+	return err
+}
+
 // ActiveRuns returns all runs with status='running', newest first.
 func (d *DB) ActiveRuns() ([]RunRecord, error) {
 	rows, err := d.db.Query(
-		`SELECT run_id, name, started_at, finished_at, status, total, ok, failed, skipped
+		`SELECT ` + runCols + `
 		 FROM runs WHERE status='running' ORDER BY started_at DESC`,
 	)
 	if err != nil {
@@ -358,7 +478,7 @@ func (d *DB) ActiveRuns() ([]RunRecord, error) {
 // LiveJobs returns all job rows for a run, ordered by source_path.
 func (d *DB) LiveJobs(runID string) ([]JobRecord, error) {
 	rows, err := d.db.Query(
-		`SELECT id, run_id, source_path, status, pct, speed, updated_at
+		`SELECT id, run_id, source_path, status, pct, speed, message, updated_at
 		 FROM jobs WHERE run_id=? ORDER BY source_path`,
 		runID,
 	)
@@ -371,7 +491,7 @@ func (d *DB) LiveJobs(runID string) ([]JobRecord, error) {
 	for rows.Next() {
 		var j JobRecord
 		var updatedAt int64
-		if err := rows.Scan(&j.ID, &j.RunID, &j.SourcePath, &j.Status, &j.Pct, &j.Speed, &updatedAt); err != nil {
+		if err := rows.Scan(&j.ID, &j.RunID, &j.SourcePath, &j.Status, &j.Pct, &j.Speed, &j.Message, &updatedAt); err != nil {
 			return nil, err
 		}
 		j.UpdatedAt = time.Unix(updatedAt, 0)
@@ -395,23 +515,32 @@ func (d *DB) SpaceSaved() (int64, error) {
 func scanRunRows(rows *sql.Rows) ([]RunRecord, error) {
 	var out []RunRecord
 	for rows.Next() {
-		var r RunRecord
-		var startedAt int64
-		var finishedAt *int64
-		if err := rows.Scan(
-			&r.RunID, &r.Name, &startedAt, &finishedAt,
-			&r.Status, &r.Total, &r.OK, &r.Failed, &r.Skipped,
-		); err != nil {
+		r, err := scanRun(rows)
+		if err != nil {
 			return nil, err
 		}
-		r.StartedAt = time.Unix(startedAt, 0)
-		if finishedAt != nil {
-			t := time.Unix(*finishedAt, 0)
-			r.FinishedAt = &t
-		}
-		out = append(out, r)
+		out = append(out, *r)
 	}
 	return out, rows.Err()
+}
+
+func scanRun(row rowScanner) (*RunRecord, error) {
+	var r RunRecord
+	var startedAt int64
+	var finishedAt *int64
+	if err := row.Scan(
+		&r.RunID, &r.Name, &startedAt, &finishedAt,
+		&r.Status, &r.Total, &r.OK, &r.Failed, &r.Skipped,
+		&r.ProgramID, &r.PID, &r.Message,
+	); err != nil {
+		return nil, err
+	}
+	r.StartedAt = time.Unix(startedAt, 0)
+	if finishedAt != nil {
+		t := time.Unix(*finishedAt, 0)
+		r.FinishedAt = &t
+	}
+	return &r, nil
 }
 
 // DefaultPath returns the platform-appropriate default database path.
@@ -521,7 +650,7 @@ func scanProgramRow(r rowScanner) (*ProgramRecord, error) {
 	var p ProgramRecord
 	var createdAt, updatedAt int64
 	if err := r.Scan(&p.ID, &p.Name, &p.Schedule, &p.Src, &p.Ext, &p.RulesJSON, &createdAt, &updatedAt); err != nil {
-		if err.Error() == "sql: no rows in result set" {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
@@ -533,7 +662,7 @@ func scanProgramRow(r rowScanner) (*ProgramRecord, error) {
 
 // RecentRuns returns the most recent runs, optionally filtered to a status.
 func (d *DB) RecentRuns(limit int, status string) ([]RunRecord, error) {
-	q := `SELECT run_id, name, started_at, finished_at, status, total, ok, failed, skipped
+	q := `SELECT ` + runCols + `
 	      FROM runs`
 	args := []any{}
 	if status != "" {
@@ -554,23 +683,12 @@ func (d *DB) RecentRuns(limit int, status string) ([]RunRecord, error) {
 // GetRun returns a single run by ID, or nil if not found.
 func (d *DB) GetRun(runID string) (*RunRecord, error) {
 	row := d.db.QueryRow(
-		`SELECT run_id, name, started_at, finished_at, status, total, ok, failed, skipped
+		`SELECT `+runCols+`
 		 FROM runs WHERE run_id=?`, runID,
 	)
-	var r RunRecord
-	var startedAt int64
-	var finishedAt *int64
-	if err := row.Scan(&r.RunID, &r.Name, &startedAt, &finishedAt,
-		&r.Status, &r.Total, &r.OK, &r.Failed, &r.Skipped); err != nil {
-		if err.Error() == "sql: no rows in result set" {
-			return nil, nil
-		}
-		return nil, err
+	r, err := scanRun(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	r.StartedAt = time.Unix(startedAt, 0)
-	if finishedAt != nil {
-		t := time.Unix(*finishedAt, 0)
-		r.FinishedAt = &t
-	}
-	return &r, nil
+	return r, err
 }

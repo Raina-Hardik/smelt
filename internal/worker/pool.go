@@ -254,11 +254,11 @@ func (p *Pool) RunTracked(
 	}
 	wrappedDone := func(f scanner.MediaFile, err error) {
 		if p.db != nil {
-			status := "done"
+			status, msg := "done", ""
 			if err != nil {
-				status = "failed"
+				status, msg = "failed", err.Error()
 			}
-			_ = p.db.UpdateJob(runID, f.Path, status, 1.0, "")
+			_ = p.db.FinishJob(runID, f.Path, status, msg)
 		}
 		if onComplete != nil {
 			onComplete(f, err)

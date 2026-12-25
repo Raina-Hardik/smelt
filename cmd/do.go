@@ -10,6 +10,7 @@ import (
 	"github.com/Raina-Hardik/smelt/internal/worker"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 var doCmd = &cobra.Command{
@@ -92,16 +93,27 @@ func doTranscode(cmd *cobra.Command, path string) error {
 		defer func() { _ = database.Close() }()
 	}
 
+	runID := cfg.RunID
+	skip := func(reason string) {
+		if runID == "" || database == nil {
+			return
+		}
+		if err := database.FinishJob(runID, path, "skipped", reason); err != nil {
+			log.Warn().Err(err).Msg("db: could not record skipped job")
+		}
+	}
 	files, _, blocked := worker.Plan(cmd.Context(), []scanner.MediaFile{f}, cfg, database)
 	if blocked > 0 {
-		return nil // Plan already logged why; the file is left untouched
+		// Plan already logged why; the file is left untouched.
+		skip("Dolby Vision source: re-encoding would drop the DV layer (allow with --i-know-this-drops-hdr)")
+		return nil
 	}
 	if len(files) == 0 {
 		log.Info().Str("file", path).Msg("skipped: up to date (use --force to re-transcode)")
+		skip("already up to date")
 		return nil
 	}
 
-	runID := cfg.RunID
 	pool := worker.New(cfg, database)
 	if runID != "" && database != nil {
 		pool.RunTracked(cmd.Context(), files, runID,
@@ -124,5 +136,25 @@ func doTranscode(cmd *cobra.Command, path string) error {
 }
 
 func doCheck(cmd *cobra.Command, path string) error {
-	return checkOneFile(cmd.Context(), path)
+	checkErr := checkOneFile(cmd.Context(), path)
+	runID := viper.GetString("smelt.run_id")
+	if runID == "" {
+		return checkErr
+	}
+
+	database, err := openDB()
+	if err != nil {
+		return fmt.Errorf("open history db: %w", err)
+	}
+	if database == nil {
+		return checkErr
+	}
+	defer func() { _ = database.Close() }()
+
+	status, msg := "done", ""
+	if checkErr != nil {
+		status, msg = "failed", checkErr.Error()
+		log.Error().Err(checkErr).Str("file", path).Msg("check failed")
+	}
+	return database.FinishJob(runID, path, status, msg)
 }

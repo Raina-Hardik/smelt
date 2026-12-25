@@ -65,14 +65,17 @@ func (e RunDetailStatus) Valid() bool {
 
 // Defines values for ListRunsParamsStatus.
 const (
-	ListRunsParamsStatusDone    ListRunsParamsStatus = "done"
-	ListRunsParamsStatusFailed  ListRunsParamsStatus = "failed"
-	ListRunsParamsStatusRunning ListRunsParamsStatus = "running"
+	ListRunsParamsStatusCancelled ListRunsParamsStatus = "cancelled"
+	ListRunsParamsStatusDone      ListRunsParamsStatus = "done"
+	ListRunsParamsStatusFailed    ListRunsParamsStatus = "failed"
+	ListRunsParamsStatusRunning   ListRunsParamsStatus = "running"
 )
 
 // Valid indicates whether the value is a known member of the ListRunsParamsStatus enum.
 func (e ListRunsParamsStatus) Valid() bool {
 	switch e {
+	case ListRunsParamsStatusCancelled:
+		return true
 	case ListRunsParamsStatusDone:
 		return true
 	case ListRunsParamsStatusFailed:
@@ -105,7 +108,10 @@ type Health struct {
 
 // Job defines model for Job.
 type Job struct {
-	ID         int64     `json:"id"`
+	ID int64 `json:"id"`
+
+	// Message Why the file failed or was skipped; empty otherwise.
+	Message    string    `json:"message"`
 	Pct        float64   `json:"pct"`
 	SourcePath string    `json:"source_path"`
 	Speed      string    `json:"speed,omitempty"`
@@ -146,13 +152,19 @@ type Rule = workflow.Rule
 type Run struct {
 	Failed     int        `json:"failed"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	Name       string     `json:"name"`
-	OK         int        `json:"ok"`
-	RunID      string     `json:"run_id"`
-	Skipped    int        `json:"skipped"`
-	StartedAt  time.Time  `json:"started_at"`
-	Status     RunStatus  `json:"status"`
-	Total      int        `json:"total"`
+
+	// Message Why the run ended abnormally; empty otherwise.
+	Message string `json:"message"`
+	Name    string `json:"name"`
+	OK      int    `json:"ok"`
+
+	// ProgramID Stored program this run was started from; empty for cron and CLI runs.
+	ProgramID string    `json:"program_id"`
+	RunID     string    `json:"run_id"`
+	Skipped   int       `json:"skipped"`
+	StartedAt time.Time `json:"started_at"`
+	Status    RunStatus `json:"status"`
+	Total     int       `json:"total"`
 }
 
 // RunStatus defines model for Run.Status.
@@ -165,20 +177,34 @@ type RunAccepted struct {
 
 // RunDetail defines model for RunDetail.
 type RunDetail struct {
-	Failed     int             `json:"failed"`
-	FinishedAt *time.Time      `json:"finished_at,omitempty"`
-	Jobs       []Job           `json:"jobs"`
-	Name       string          `json:"name"`
-	OK         int             `json:"ok"`
-	RunID      string          `json:"run_id"`
-	Skipped    int             `json:"skipped"`
-	StartedAt  time.Time       `json:"started_at"`
-	Status     RunDetailStatus `json:"status"`
-	Total      int             `json:"total"`
+	Failed     int        `json:"failed"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Jobs       []Job      `json:"jobs"`
+
+	// Message Why the run ended abnormally; empty otherwise.
+	Message string `json:"message"`
+	Name    string `json:"name"`
+	OK      int    `json:"ok"`
+
+	// ProgramID Stored program this run was started from; empty for cron and CLI runs.
+	ProgramID string          `json:"program_id"`
+	RunID     string          `json:"run_id"`
+	Skipped   int             `json:"skipped"`
+	StartedAt time.Time       `json:"started_at"`
+	Status    RunDetailStatus `json:"status"`
+	Total     int             `json:"total"`
 }
 
 // RunDetailStatus defines model for RunDetail.Status.
 type RunDetailStatus string
+
+// RunLog defines model for RunLog.
+type RunLog struct {
+	// Complete True once the run has ended and content reaches the end of the log.
+	Complete   bool   `json:"complete"`
+	Content    string `json:"content"`
+	NextOffset int64  `json:"next_offset"`
+}
 
 // ProgramID defines model for ProgramID.
 type ProgramID = string
@@ -200,6 +226,12 @@ type ListRunsParams struct {
 
 // ListRunsParamsStatus defines parameters for ListRuns.
 type ListRunsParamsStatus string
+
+// GetRunLogParams defines parameters for GetRunLog.
+type GetRunLogParams struct {
+	// Offset Byte offset to read from; pass the previous next_offset to continue.
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+}
 
 // CreateProgramJSONRequestBody defines body for CreateProgram for application/json ContentType.
 type CreateProgramJSONRequestBody = ProgramInput
@@ -239,6 +271,9 @@ type ServerInterface interface {
 	// GetRun Get a run with its full job list
 	// (GET /api/runs/{id})
 	GetRun(w http.ResponseWriter, r *http.Request, id string)
+	// GetRunLog Read a run's output, in chunks suitable for tailing
+	// (GET /api/runs/{id}/log)
+	GetRunLog(w http.ResponseWriter, r *http.Request, id string, params GetRunLogParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -494,6 +529,48 @@ func (siw *ServerInterfaceWrapper) GetRun(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// GetRunLog operation middleware
+func (siw *ServerInterfaceWrapper) GetRunLog(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRunLogParams
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "offset"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRunLog(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -624,6 +701,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/runs", wrapper.ListRuns)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/runs/{id}", wrapper.CancelRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/runs/{id}", wrapper.GetRun)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/runs/{id}/log", wrapper.GetRunLog)
 
 	return m
 }

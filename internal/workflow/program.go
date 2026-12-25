@@ -155,8 +155,9 @@ func branchBody(qbin string, a Action, dbFlag string) string {
 			b.WriteString(" ")
 			b.WriteString(arg)
 		}
+		b.WriteString(" --run-id \"$RUN_ID\"")
 		if a.Cmd == "transcode" {
-			b.WriteString(" --run-id \"$RUN_ID\" -y")
+			b.WriteString(" -y")
 		}
 		b.WriteString(dbFlag)
 		b.WriteString(" || true")

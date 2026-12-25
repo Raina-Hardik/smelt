@@ -6,6 +6,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,7 +32,8 @@ type Server struct {
 	scriptsDir string
 	binary     string
 	dbPath     string
-	procs      sync.Map // run_id string → *os.Process
+	procs      sync.Map   // run_id string → *runProc
+	startMu    sync.Mutex // serializes the already-running check with the start
 }
 
 // New creates a Server. binary is the smelt executable path used inside
@@ -81,6 +83,10 @@ func (s *Server) Start(ctx context.Context, addr string) error {
 	}
 
 	warnIfExposed(log.Logger, addr)
+
+	if err := s.recoverRuns(); err != nil {
+		return fmt.Errorf("recover interrupted runs: %w", err)
+	}
 
 	serveErr := make(chan error, 1)
 	go func() {

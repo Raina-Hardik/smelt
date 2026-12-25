@@ -280,7 +280,7 @@ is visible in the history dashboard in real time.
 
 ```
 each --run-id $ID      →  run row created, all files queued
-do --run-id $ID        →  per-file: queued → running → done/failed
+do --run-id $ID        →  per-file: queued → running → done/failed/skipped, with a reason
 finish-run --run-id $ID →  leftover queued → skipped, leftover running → failed
                             run row: status = done|failed, final counts set
 ```

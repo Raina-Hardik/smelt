@@ -25,6 +25,9 @@ func openMemory(t *testing.T) *DB {
 	if _, err := conn.Exec(schema); err != nil {
 		t.Fatalf("schema: %v", err)
 	}
+	if err := migrate(conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
 	t.Cleanup(func() { _ = conn.Close() })
 	return &DB{db: conn}
 }
