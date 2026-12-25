@@ -28,6 +28,9 @@ var _ api.ServerInterface = (*Server)(nil)
 
 // Server is the smelt HTTP API server.
 type Server struct {
+	// MaxFiles caps the files in progress across all program runs; 0 = no limit.
+	MaxFiles int
+
 	db         *db.DB
 	scriptsDir string
 	binary     string
@@ -87,6 +90,8 @@ func (s *Server) Start(ctx context.Context, addr string) error {
 	if err := s.recoverRuns(); err != nil {
 		return fmt.Errorf("recover interrupted runs: %w", err)
 	}
+
+	go s.runScheduler(ctx)
 
 	serveErr := make(chan error, 1)
 	go func() {

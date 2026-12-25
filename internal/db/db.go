@@ -105,6 +105,8 @@ var addedColumns = []struct{ table, column, def string }{
 	{"runs", "pid", "INTEGER NOT NULL DEFAULT 0"},
 	{"runs", "message", "TEXT NOT NULL DEFAULT ''"},
 	{"jobs", "message", "TEXT NOT NULL DEFAULT ''"},
+	{"jobs", "claimed_by", "TEXT NOT NULL DEFAULT ''"},
+	{"programs", "workers", "INTEGER NOT NULL DEFAULT 1"},
 }
 
 func migrate(conn *sql.DB) error {
@@ -443,6 +445,40 @@ func (d *DB) UpdateJob(runID, sourcePath, status string, pct float64, speed stri
 	return err
 }
 
+// ClaimJob hands the run's next unclaimed file to worker. An empty path means
+// nothing could be claimed: left reports whether that is only because limit
+// files are already in progress across all running runs (0 = no limit). The
+// claim is a single statement, so concurrent workers never get the same file.
+func (d *DB) ClaimJob(runID, worker string, limit int) (path string, left bool, err error) {
+	err = d.db.QueryRow(`
+		UPDATE jobs SET claimed_by=?, updated_at=?
+		WHERE id=(SELECT id FROM jobs
+		          WHERE run_id=? AND status='queued' AND claimed_by='' ORDER BY id LIMIT 1)
+		  AND (? <= 0 OR ? > (
+		      SELECT COUNT(*) FROM jobs j JOIN runs r ON r.run_id=j.run_id
+		      WHERE r.status='running' AND j.claimed_by<>'' AND j.status IN ('queued','running')))
+		RETURNING source_path`,
+		worker, time.Now().Unix(), runID, limit, limit,
+	).Scan(&path)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return path, err == nil, err
+	}
+	err = d.db.QueryRow(
+		`SELECT EXISTS(SELECT 1 FROM jobs WHERE run_id=? AND status='queued' AND claimed_by='')`, runID,
+	).Scan(&left)
+	return "", left, err
+}
+
+// ReleaseClaim marks a file worker claimed but never processed as skipped.
+func (d *DB) ReleaseClaim(runID, worker string) error {
+	_, err := d.db.Exec(
+		`UPDATE jobs SET status='skipped', message='no rule matched', updated_at=?
+		 WHERE run_id=? AND claimed_by=? AND status='queued'`,
+		time.Now().Unix(), runID, worker,
+	)
+	return err
+}
+
 // maxMessage bounds stored job messages; ffmpeg errors can carry long output.
 const maxMessage = 2000
 
@@ -498,6 +534,14 @@ func (d *DB) LiveJobs(runID string) ([]JobRecord, error) {
 		out = append(out, j)
 	}
 	return out, rows.Err()
+}
+
+// TranscodeCounts returns how many transcodes ever completed and failed.
+func (d *DB) TranscodeCounts() (done, failed int, err error) {
+	err = d.db.QueryRow(
+		`SELECT COALESCE(SUM(status='done'),0), COALESCE(SUM(status='failed'),0) FROM transcodes`,
+	).Scan(&done, &failed)
+	return done, failed, err
 }
 
 // SpaceSaved returns the aggregate bytes saved across all completed transcodes
@@ -580,17 +624,18 @@ type ProgramRecord struct {
 	Src       string
 	Ext       string // comma-separated, e.g. "mkv,mp4,avi"
 	RulesJSON string // raw JSON []Rule
+	Workers   int    // files processed at once
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
 // CreateProgram inserts a new program row.
-func (d *DB) CreateProgram(id, name, schedule, src, ext, rulesJSON string) error {
+func (d *DB) CreateProgram(id, name, schedule, src, ext, rulesJSON string, workers int) error {
 	now := time.Now().Unix()
 	_, err := d.db.Exec(
-		`INSERT INTO programs (id, name, schedule, src, ext, rules_json, created_at, updated_at)
-		 VALUES (?,?,?,?,?,?,?,?)`,
-		id, name, schedule, src, ext, rulesJSON, now, now,
+		`INSERT INTO programs (id, name, schedule, src, ext, rules_json, workers, created_at, updated_at)
+		 VALUES (?,?,?,?,?,?,?,?,?)`,
+		id, name, schedule, src, ext, rulesJSON, workers, now, now,
 	)
 	return err
 }
@@ -598,7 +643,7 @@ func (d *DB) CreateProgram(id, name, schedule, src, ext, rulesJSON string) error
 // GetProgram returns a single program by ID, or nil if not found.
 func (d *DB) GetProgram(id string) (*ProgramRecord, error) {
 	row := d.db.QueryRow(
-		`SELECT id, name, schedule, src, ext, rules_json, created_at, updated_at
+		`SELECT id, name, schedule, src, ext, rules_json, workers, created_at, updated_at
 		 FROM programs WHERE id=?`, id,
 	)
 	return scanProgramRow(row)
@@ -607,7 +652,7 @@ func (d *DB) GetProgram(id string) (*ProgramRecord, error) {
 // ListPrograms returns all programs ordered by name.
 func (d *DB) ListPrograms() ([]ProgramRecord, error) {
 	rows, err := d.db.Query(
-		`SELECT id, name, schedule, src, ext, rules_json, created_at, updated_at
+		`SELECT id, name, schedule, src, ext, rules_json, workers, created_at, updated_at
 		 FROM programs ORDER BY name`,
 	)
 	if err != nil {
@@ -627,11 +672,11 @@ func (d *DB) ListPrograms() ([]ProgramRecord, error) {
 }
 
 // UpdateProgram replaces a program's mutable fields.
-func (d *DB) UpdateProgram(id, name, schedule, src, ext, rulesJSON string) error {
+func (d *DB) UpdateProgram(id, name, schedule, src, ext, rulesJSON string, workers int) error {
 	_, err := d.db.Exec(
-		`UPDATE programs SET name=?, schedule=?, src=?, ext=?, rules_json=?, updated_at=?
+		`UPDATE programs SET name=?, schedule=?, src=?, ext=?, rules_json=?, workers=?, updated_at=?
 		 WHERE id=?`,
-		name, schedule, src, ext, rulesJSON, time.Now().Unix(), id,
+		name, schedule, src, ext, rulesJSON, workers, time.Now().Unix(), id,
 	)
 	return err
 }
@@ -649,7 +694,7 @@ type rowScanner interface {
 func scanProgramRow(r rowScanner) (*ProgramRecord, error) {
 	var p ProgramRecord
 	var createdAt, updatedAt int64
-	if err := r.Scan(&p.ID, &p.Name, &p.Schedule, &p.Src, &p.Ext, &p.RulesJSON, &createdAt, &updatedAt); err != nil {
+	if err := r.Scan(&p.ID, &p.Name, &p.Schedule, &p.Src, &p.Ext, &p.RulesJSON, &p.Workers, &createdAt, &updatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}

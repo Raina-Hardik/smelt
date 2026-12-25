@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -42,6 +43,7 @@ type Program struct {
 	Src      string
 	Ext      []string
 	Rules    []Rule
+	Workers  int // files processed at once; only honoured in queue mode (see Options.Queue)
 }
 
 // Render emits a gum-friendly, human-editable shell script that encodes p.
@@ -76,6 +78,9 @@ func Render(p Program, opts Options) string {
 	}
 	fmt.Fprintf(&b, "# src: %s\n", p.Src)
 	fmt.Fprintf(&b, "# ext: %s\n", strings.Join(p.Ext, ","))
+	if p.Workers > 1 {
+		fmt.Fprintf(&b, "# workers: %d\n", p.Workers)
+	}
 	for _, r := range p.Rules {
 		fmt.Fprintf(&b, "# rule: %s\n", renderRuleLine(r))
 	}
@@ -104,8 +109,19 @@ func Render(p Program, opts Options) string {
 		dbFlag = " --db " + shellQuote(opts.DBPath)
 	}
 
-	fmt.Fprintf(&b, "%s each --src %s --ext %s --name %s --run-id \"$RUN_ID\"%s | while IFS= read -r _smelt_file; do\n",
+	eachCmd := fmt.Sprintf("%s each --src %s --ext %s --name %s --run-id \"$RUN_ID\"%s",
 		qbin, shellQuote(p.Src), shellQuote(strings.Join(p.Ext, ",")), shellQuote(name), dbFlag)
+	if opts.Queue {
+		// each fills the run's queue; every worker then claims files from it.
+		limit := ""
+		if opts.MaxFiles > 0 {
+			limit = fmt.Sprintf(" --limit %d", opts.MaxFiles)
+		}
+		fmt.Fprintf(&b, "%s >/dev/null\n\n_smelt_worker() {\nwhile _smelt_file=$(%s next --run-id \"$RUN_ID\" --worker \"$1\"%s%s) && [ -n \"$_smelt_file\" ]; do\n",
+			eachCmd, qbin, limit, dbFlag)
+	} else {
+		fmt.Fprintf(&b, "%s | while IFS= read -r _smelt_file; do\n", eachCmd)
+	}
 
 	hasBody := false
 	hasIf := false
@@ -136,7 +152,15 @@ func Render(p Program, opts Options) string {
 	if !hasBody {
 		b.WriteString("\t:\n")
 	}
-	b.WriteString("done\n\n")
+	b.WriteString("done\n")
+	if opts.Queue {
+		b.WriteString("}\n\n")
+		for i := 1; i <= max(p.Workers, 1); i++ {
+			fmt.Fprintf(&b, "_smelt_worker %d &\n", i)
+		}
+		b.WriteString("wait\n")
+	}
+	b.WriteString("\n")
 
 	fmt.Fprintf(&b, "%s finish-run --run-id \"$RUN_ID\"%s\n", qbin, dbFlag)
 	return b.String()
@@ -209,6 +233,12 @@ func Parse(script string) (Program, error) {
 			if val != "" {
 				p.Ext = strings.Split(val, ",")
 			}
+		case "workers":
+			n, err := strconv.Atoi(val)
+			if err != nil {
+				return Program{}, fmt.Errorf("workers %q: %w", val, err)
+			}
+			p.Workers = n
 		case "rule":
 			r, err := parseRuleLine(val)
 			if err != nil {

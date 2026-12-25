@@ -142,6 +142,40 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/programs/preview:
+    post:
+      operationId: previewProgram
+      summary: Render the script a program would run, without storing or running it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProgramInput"
+      responses:
+        "200":
+          description: The rendered script
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgramPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/stats:
+    get:
+      operationId: getStats
+      summary: Totals over the whole transcode history
+      responses:
+        "200":
+          description: Totals
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/runs:
     get:
       operationId: listRuns
@@ -354,7 +388,9 @@ components:
           type: string
         schedule:
           type: string
-          description: Optional cron expression.
+          description: |
+            Optional five-field cron expression (or @daily etc.), in the
+            server's local time. The server starts the program when it fires.
         src:
           type: string
           description: Root directory the program scans.
@@ -368,9 +404,16 @@ components:
           items:
             $ref: "#/components/schemas/Rule"
 
+        workers:
+          type: integer
+          minimum: 1
+          maximum: 64
+          default: 1
+          description: Files processed at once.
+
     Program:
       type: object
-      required: [id, name, schedule, src, ext, rules, created_at, updated_at]
+      required: [id, name, schedule, src, ext, rules, workers, created_at, updated_at]
       properties:
         id:
           type: string
@@ -389,12 +432,40 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Rule"
+        workers:
+          type: integer
+          minimum: 1
+          maximum: 64
+          description: Files processed at once.
+        next_run:
+          type: string
+          format: date-time
+          description: When the schedule fires next; absent without a schedule.
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+
+    ProgramPreview:
+      type: object
+      required: [script]
+      properties:
+        script:
+          type: string
+
+    Stats:
+      type: object
+      required: [space_saved_bytes, transcoded, failed]
+      properties:
+        space_saved_bytes:
+          type: integer
+          format: int64
+        transcoded:
+          type: integer
+        failed:
+          type: integer
 
     Run:
       type: object

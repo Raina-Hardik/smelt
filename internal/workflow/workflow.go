@@ -22,6 +22,8 @@ type Options struct {
 	Now      time.Time // generation timestamp
 	DBSet    bool      // whether DBPath was explicitly resolved by the caller
 	DBPath   string    // --db value to pass to every history-writing subcommand the script invokes
+	Queue    bool      // have workers claim files from the history DB, allowing Program.Workers > 1
+	MaxFiles int       // with Queue: files in progress across all runs; 0 = no limit
 }
 
 // Script renders the workflow shell script for cfg + opts.

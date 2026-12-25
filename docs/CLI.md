@@ -135,40 +135,40 @@ Examples:
   smelt transcode --src /mnt/media --output-dir /mnt/transcoded
 
 Flags:
-      --audio-bitrate string            audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
-      --audio-codec string              audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
-      --chunk-cooldown duration         pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
-      --chunk-duration duration         split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                    target video codec: h264|h265|av1|vp9 (default "h265")
-      --crf int                         constant rate factor 0-51; lower = higher quality (default 23)
-      --decode-threads int              cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
-      --dry-run                         print transcode plan without executing anything
-      --ext strings                     file extensions to match (default [mkv,mp4,avi])
-      --ffmpeg-arg stringArray          raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
-      --force                           re-transcode even if the output file already exists
-  -h, --help                            help for transcode
-      --hwaccel string                  hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
-      --hwdecode string                 hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr           required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
-      --inplace                         replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
-      --output-dir string               write output files to this directory instead of alongside source
-      --preset string                   encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
-      --profile string                  named profile preset from config; explicit flags still override it
-      --skip-hardlinked                 with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
-      --skip-source-codec stringArray   skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
-      --src string                      source directory to scan (default ".")
-      --subs string                     subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
-      --suffix string                   filename suffix for outputs written alongside the source (default ".smelt")
-      --to string                       target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
-      --workers int                     maximum parallel transcode jobs; 0 = runtime.NumCPU()
+      --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
+      --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
+      --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
+      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
+      --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
+      --dry-run[=true|false]                 print transcode plan without executing anything
+      --ext strings                          file extensions to match (default [mkv,mp4,avi])
+      --ffmpeg-arg stringArray               raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
+      --force[=true|false]                   re-transcode even if the output file already exists
+  -h, --help[=true|false]                    help for transcode
+      --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
+      --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
+      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --output-dir string                    write output files to this directory instead of alongside source
+      --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
+      --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
+      --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
+      --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
+      --src string                           source directory to scan (default ".")
+      --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
+      --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
+      --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
+      --workers int                          maximum parallel transcode jobs; 0 = runtime.NumCPU()
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Flag reference
@@ -214,6 +214,8 @@ Built-in profiles ship in the binary and work with no config file; a profile of
 the same name under the `profiles` section of `config.yaml` overrides the
 built-in field-by-field.
 
+### `--help` output
+
 ```
 List the transcode profiles available to --profile.
 
@@ -238,7 +240,17 @@ Available Commands:
   show        Show the flags a profile expands to
 
 Flags:
-  -h, --help   help for profiles
+  -h, --help[=true|false]   help for profiles
+
+Global Flags:
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+
+Use "smelt profiles [command] --help" for more information about a command.
 ```
 
 ### Built-in profiles
@@ -363,43 +375,43 @@ Examples:
   smelt watch --src /mnt/media --inplace --interval 1h -y
 
 Flags:
-      --audio-bitrate string            audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
-      --audio-codec string              audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
-      --chunk-cooldown duration         pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
-      --chunk-duration duration         split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                    target video codec: h264|h265|av1|vp9 (default "h265")
-      --crf int                         constant rate factor 0-51; lower = higher quality (default 23)
-      --decode-threads int              cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
-      --dry-run                         print each pass's transcode plan without executing anything
-      --ext strings                     file extensions to match (default [mkv,mp4,avi])
-      --ffmpeg-arg stringArray          raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
-      --force                           re-transcode even if the output file already exists
-  -h, --help                            help for watch
-      --hwaccel string                  hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
-      --hwdecode string                 hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr           required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
-      --inplace                         replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
-      --interval duration               how often to rescan --src for new or changed files (default 5m0s)
-      --name string                     name recorded against each pass's run in the history DB (default "watch")
-      --once                            run a single scan-and-transcode pass and exit, instead of looping
-      --output-dir string               write output files to this directory instead of alongside source
-      --preset string                   encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
-      --profile string                  named profile preset from config; explicit flags still override it
-      --skip-hardlinked                 with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
-      --skip-source-codec stringArray   skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
-      --src string                      source directory to scan (default ".")
-      --subs string                     subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
-      --suffix string                   filename suffix for outputs written alongside the source (default ".smelt")
-      --to string                       target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
-      --workers int                     maximum parallel transcode jobs; 0 = runtime.NumCPU()
+      --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
+      --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
+      --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
+      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
+      --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
+      --dry-run[=true|false]                 print each pass's transcode plan without executing anything
+      --ext strings                          file extensions to match (default [mkv,mp4,avi])
+      --ffmpeg-arg stringArray               raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
+      --force[=true|false]                   re-transcode even if the output file already exists
+  -h, --help[=true|false]                    help for watch
+      --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
+      --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
+      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --interval duration                    how often to rescan --src for new or changed files (default 5m0s)
+      --name string                          name recorded against each pass's run in the history DB (default "watch")
+      --once[=true|false]                    run a single scan-and-transcode pass and exit, instead of looping
+      --output-dir string                    write output files to this directory instead of alongside source
+      --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
+      --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
+      --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
+      --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
+      --src string                           source directory to scan (default ".")
+      --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
+      --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
+      --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
+      --workers int                          maximum parallel transcode jobs; 0 = runtime.NumCPU()
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Flag reference
@@ -468,39 +480,39 @@ Usage:
   smelt tui [flags]
 
 Flags:
-      --audio-bitrate string            audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
-      --audio-codec string              audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
-      --chunk-cooldown duration         pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
-      --chunk-duration duration         split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                    target video codec: h264|h265|av1|vp9 (default "h265")
-      --crf int                         constant rate factor 0-51; lower = higher quality (default 23)
-      --decode-threads int              cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
-      --ext strings                     file extensions to match (default [mkv,mp4,avi])
-      --ffmpeg-arg stringArray          raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
-      --force                           re-transcode even if the output file already exists
-  -h, --help                            help for tui
-      --hwaccel string                  hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
-      --hwdecode string                 hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr           required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
-      --inplace                         replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
-      --output-dir string               write output files to this directory instead of alongside source
-      --preset string                   encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
-      --profile string                  named profile preset from config; explicit flags still override it
-      --skip-hardlinked                 with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
-      --skip-source-codec stringArray   skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
-      --src string                      source directory to scan (default ".")
-      --subs string                     subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
-      --suffix string                   filename suffix for outputs written alongside the source (default ".smelt")
-      --to string                       target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
-      --workers int                     maximum parallel transcode jobs; 0 = runtime.NumCPU()
+      --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
+      --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
+      --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
+      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
+      --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
+      --ext strings                          file extensions to match (default [mkv,mp4,avi])
+      --ffmpeg-arg stringArray               raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
+      --force[=true|false]                   re-transcode even if the output file already exists
+  -h, --help[=true|false]                    help for tui
+      --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
+      --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
+      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --output-dir string                    write output files to this directory instead of alongside source
+      --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
+      --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
+      --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
+      --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
+      --src string                           source directory to scan (default ".")
+      --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
+      --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
+      --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
+      --workers int                          maximum parallel transcode jobs; 0 = runtime.NumCPU()
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 A source with a detected Dolby Vision RPU is excluded from the TUI's plan
@@ -548,8 +560,10 @@ smelt clean --src /mnt/media --ext mkv
 Remove leftover .transcoded partial artifacts from interrupted transcode runs.
 
 When smelt is killed mid-encode (SIGKILL, power loss, OOM) the transient
-working file (<name>.transcoded<ext>) is not cleaned up. This command scans
---src for those files and deletes them. Use --dry-run first to preview.
+working file (<name>.transcoded<ext>) is not cleaned up, nor is the segment
+work directory (<name>.transcoded.<ext>.chunks, identified by a marker file
+inside it) that --chunk-duration creates. This command scans --src for those
+and deletes them. Use --dry-run first to preview.
 
 Usage:
   smelt clean [flags]
@@ -560,18 +574,18 @@ Examples:
   smelt clean --src /mnt/media --ext mkv
 
 Flags:
-      --dry-run       print files that would be removed without deleting anything
-      --ext strings   file extensions to scan (default [mkv,mp4,avi])
-  -h, --help          help for clean
-      --src string    source directory to scan (default ".")
+      --dry-run[=true|false]   print files that would be removed without deleting anything
+      --ext strings            file extensions to scan (default [mkv,mp4,avi])
+  -h, --help[=true|false]      help for clean
+      --src string             source directory to scan (default ".")
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Exit codes
@@ -617,18 +631,18 @@ Examples:
   smelt check --src /mnt/media --ext mkv,mp4 --workers 4
 
 Flags:
-      --ext strings   file extensions to probe (default [mkv,mp4,avi])
-  -h, --help          help for check
-      --src string    source directory to scan (default ".")
-      --workers int   parallel probe jobs; 0 = runtime.NumCPU()
+      --ext strings         file extensions to probe (default [mkv,mp4,avi])
+  -h, --help[=true|false]   help for check
+      --src string          source directory to scan (default ".")
+      --workers int         parallel probe jobs; 0 = runtime.NumCPU()
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Exit codes
@@ -672,17 +686,17 @@ Examples:
   smelt history --db /custom/path/history.db
 
 Flags:
-      --failed      show only failed transcodes
-  -h, --help        help for history
-      --limit int   number of most recent records to show (default 20)
+      --failed[=true|false]   show only failed transcodes
+  -h, --help[=true|false]     help for history
+      --limit int             number of most recent records to show (default 20)
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ---
@@ -790,43 +804,43 @@ Examples:
   smelt workflow --src /mnt/media --inplace -o nightly.sh --schedule "0 3 * * *"
 
 Flags:
-      --audio-bitrate string            audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
-      --audio-codec string              audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
-      --chunk-cooldown duration         pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
-      --chunk-duration duration         split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                    target video codec: h264|h265|av1|vp9 (default "h265")
-      --crf int                         constant rate factor 0-51; lower = higher quality (default 23)
-      --decode-threads int              cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
-      --ext strings                     file extensions to match (default [mkv,mp4,avi])
-      --ffmpeg-arg stringArray          raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
-      --force                           re-transcode even if the output file already exists
-  -h, --help                            help for workflow
-      --hwaccel string                  hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
-      --hwdecode string                 hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr           required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
-      --inplace                         replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
-      --name string                     workflow name, used in the script header and lock file
-  -o, --out string                      write the script to this file (made executable); default stdout
-      --output-dir string               write output files to this directory instead of alongside source
-      --preset string                   encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
-      --profile string                  named profile preset from config; explicit flags still override it
-      --rule stringArray                rule in manifest syntax: "[when <field> <op> <value> [and ...]]] do <action> [flags]"; repeatable, first match wins
-      --schedule string                 cron expression to run the script on a timer, e.g. "0 3 * * *" (requires --out)
-      --skip-hardlinked                 with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
-      --skip-source-codec stringArray   skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
-      --src string                      source directory to scan (default ".")
-      --subs string                     subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
-      --suffix string                   filename suffix for outputs written alongside the source (default ".smelt")
-      --to string                       target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
-      --workers int                     maximum parallel transcode jobs; 0 = runtime.NumCPU()
+      --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
+      --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
+      --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
+      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
+      --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
+      --ext strings                          file extensions to match (default [mkv,mp4,avi])
+      --ffmpeg-arg stringArray               raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
+      --force[=true|false]                   re-transcode even if the output file already exists
+  -h, --help[=true|false]                    help for workflow
+      --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
+      --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
+      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --name string                          workflow name, used in the script header and lock file
+  -o, --out string                           write the script to this file (made executable); default stdout
+      --output-dir string                    write output files to this directory instead of alongside source
+      --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
+      --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
+      --rule stringArray                     rule in manifest syntax: "[when <field> <op> <value> [and ...]]] do <action> [flags]"; repeatable, first match wins
+      --schedule string                      cron expression to run the script on a timer, e.g. "0 3 * * *" (requires --out)
+      --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
+      --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
+      --src string                           source directory to scan (default ".")
+      --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
+      --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
+      --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
+      --workers int                          maximum parallel transcode jobs; 0 = runtime.NumCPU()
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 `--decode-threads`, `--hwdecode`, and `--i-know-this-drops-hdr` are forwarded
@@ -893,18 +907,18 @@ Examples:
   smelt each --src /mnt/media --ext mkv --name nightly --run-id "$RUN_ID"
 
 Flags:
-      --ext strings   file extensions to match (default [mkv,mp4,avi])
-  -h, --help          help for each
-      --name string   run name recorded in the history DB (with --run-id)
-      --src string    source directory to scan (default ".")
+      --ext strings         file extensions to match (default [mkv,mp4,avi])
+  -h, --help[=true|false]   help for each
+      --name string         run name recorded in the history DB (with --run-id)
+      --src string          source directory to scan (default ".")
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Flag reference
@@ -1016,17 +1030,17 @@ Flags:
       --height-gt int       height greater than N
       --height-le int       height <= N
       --height-lt int       height less than N
-  -h, --help                help for match
+  -h, --help[=true|false]   help for match
       --width-gt int        width greater than N
       --width-lt int        width less than N
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Exit codes
@@ -1105,36 +1119,36 @@ Examples:
   smelt do movie.mkv check
 
 Flags:
-      --audio-bitrate string            audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
-      --audio-codec string              audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
-      --chunk-cooldown duration         pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
-      --chunk-duration duration         split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                    target video codec: h264|h265|av1|vp9 (default "h265")
-      --crf int                         constant rate factor 0-51; lower = higher quality (default 23)
-      --decode-threads int              cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
-      --ffmpeg-arg stringArray          raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
-      --force                           re-transcode even if the output file already exists
-  -h, --help                            help for do
-      --hwaccel string                  hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
-      --hwdecode string                 hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr           required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
-      --inplace                         replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
-      --output-dir string               write output files to this directory instead of alongside source
-      --preset string                   encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
-      --profile string                  named profile preset from config; explicit flags still override it
-      --skip-hardlinked                 with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
-      --skip-source-codec stringArray   skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
-      --subs string                     subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
-      --suffix string                   filename suffix for outputs written alongside the source (default ".smelt")
-      --to string                       target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
+      --audio-bitrate string                 audio bitrate when re-encoding, e.g. 192k (ignored when --audio-codec=copy)
+      --audio-codec string                   audio codec: copy|aac|opus|mp3|ac3|flac (copy = passthrough, no re-encode) (default "copy")
+      --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
+      --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
+      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
+      --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
+      --ffmpeg-arg stringArray               raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)
+      --force[=true|false]                   re-transcode even if the output file already exists
+  -h, --help[=true|false]                    help for do
+      --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
+      --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
+      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --output-dir string                    write output files to this directory instead of alongside source
+      --preset string                        encoding preset; normalized into the chosen encoder's namespace (e.g. x264 'superfast' → nvenc 'fast') (default "medium")
+      --profile string                       named profile: a preconfigured flag set (codec, crf, preset, audio, container, extra ffmpeg args). Built-ins: web, web-hevc, archive, av1, mobile; config.yaml profiles override same-named built-ins. Explicit flags still win. See 'smelt profiles'
+      --skip-hardlinked[=true|false]         with --inplace, skip files that are hardlinked elsewhere (transcoding would break the link and double disk usage)
+      --skip-source-codec stringArray        skip files whose current video codec matches; repeatable (e.g. --skip-source-codec av1 to never downgrade AV1 files)
+      --subs string                          subtitle stream handling: copy (preserve all subtitle tracks) | drop (strip all subtitles) (default "copy")
+      --suffix string                        filename suffix for outputs written alongside the source (default ".smelt")
+      --to string                            target container/format for outputs: mp4|mkv|webm|... (default: keep source container)
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Subcommands
@@ -1143,6 +1157,71 @@ Global Flags:
 |---|---|
 | `transcode` | Transcode the file using the given encode flags. Accepts all `smelt transcode` flags. |
 | `check` | Run a health probe on the file with `ffprobe`. Exits `1` if the file is corrupt or unreadable. |
+
+---
+
+## `smelt next`
+
+Claim the next queued file of a tracked run and print its path. Scripts
+generated by `smelt serve` run one loop per program worker, each calling `next`
+until the queue is empty; every file is handed out exactly once.
+
+### Synopsis
+
+```
+smelt next --run-id <id> [flags]
+```
+
+### Examples
+
+```bash
+while f=$(smelt next --run-id "$RUN_ID" --worker 1); do
+    smelt do "$f" transcode --codec h265 --run-id "$RUN_ID" -y
+done
+```
+
+### `--help` output
+
+```
+Claim the next queued file of a tracked run and print its path. Several workers
+can call this at once: each file is handed out exactly once.
+
+A worker's previous file is settled first: if it is still 'queued', no rule
+matched it and it becomes 'skipped'. With --limit, next waits while that many
+files are already in progress across all runs that use next.
+
+Emitted automatically in the scripts smelt serve generates; rarely run by hand.
+Requires --run-id and a history database.
+
+Usage:
+  smelt next [flags]
+
+Examples:
+  while f=$(smelt next --run-id "$RUN_ID" --worker 1); do
+      smelt do "$f" transcode --codec h265 --run-id "$RUN_ID" -y
+  done
+
+Flags:
+  -h, --help[=true|false]   help for next
+      --limit int           wait while this many files are in progress across all runs; 0 = no limit
+      --worker string       name of the calling worker, unique within the run (default "1")
+
+Global Flags:
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+```
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | A path was printed |
+| 1 | No files left in this run |
+| 2 | Missing `--run-id`, empty `--worker`, or the database is disabled or unusable |
 
 ---
 
@@ -1188,15 +1267,15 @@ Examples:
   smelt finish-run --run-id "$RUN_ID"
 
 Flags:
-  -h, --help   help for finish-run
+  -h, --help[=true|false]   help for finish-run
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Exit codes
@@ -1237,6 +1316,9 @@ smelt serve
 # or front it with an authenticating reverse proxy.
 smelt serve --addr 0.0.0.0:7700
 
+# Never process more than two files at once, whatever the programs ask for
+smelt serve --max-files 2
+
 # Custom scripts directory
 smelt serve --addr 127.0.0.1:7700 --scripts-dir /var/lib/smelt/scripts
 ```
@@ -1249,6 +1331,11 @@ renders them to shell scripts on demand, and executes them as background
 subprocesses with SMELT_RUN_ID set. The dashboard WebUI connects to this server
 to manage programs, trigger runs, and watch live progress.
 
+Programs with a schedule start on their own while the server is running. Cron
+expressions use the server's local time (set TZ to change it). Times missed
+while the server is down or the machine is asleep are skipped, and a program
+that is still running is not started again.
+
 API routes:
   GET    /api/health
   GET    /api/programs
@@ -1257,10 +1344,12 @@ API routes:
   PUT    /api/programs/{id}
   DELETE /api/programs/{id}
   POST   /api/programs/{id}/run
+  POST   /api/programs/preview   (render the script without storing it)
   GET    /api/runs               ?limit=N&status=running|done|failed|cancelled
   GET    /api/runs/{id}
   GET    /api/runs/{id}/log      ?offset=N (tail the run's output)
   DELETE /api/runs/{id}          (cancel: SIGTERM to subprocess)
+  GET    /api/stats              (space saved, totals)
   GET    /openapi.yaml           the API contract (source of truth)
   GET    /docs                   interactive Scalar API reference
 
@@ -1270,20 +1359,22 @@ Usage:
 Examples:
   smelt serve
   smelt serve --addr 0.0.0.0:7700
+  smelt serve --max-files 2
   smelt serve --addr 127.0.0.1:7700 --scripts-dir /var/lib/smelt/scripts
 
 Flags:
       --addr string          listen address (default "127.0.0.1:7700")
-  -h, --help                 help for serve
+  -h, --help[=true|false]    help for serve
+      --max-files int        files processed at once across all programs; 0 = no limit beyond each program's own workers
       --scripts-dir string   directory for rendered program scripts and run logs (default: scripts/ next to the history database)
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Flag reference
@@ -1291,6 +1382,7 @@ Global Flags:
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `--addr` | string | `127.0.0.1:7700` | Address the server listens on. The API is unauthenticated; keep it on loopback or behind an authenticating proxy. |
+| `--max-files` | int | `0` | Files processed at once across all programs. `0` means each program is limited only by its own `workers`. |
 | `--scripts-dir` | string | _(`scripts/` next to `--db`)_ | Directory where rendered program scripts and their `.log` files are written. |
 
 ### API reference
@@ -1321,11 +1413,19 @@ prose.
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/programs` | List all stored programs. |
-| `POST` | `/api/programs` | Create a program. Body: `{"name","schedule","src","ext":[],"rules":[]}`. Returns `201`. |
+| `POST` | `/api/programs` | Create a program. Body: `{"name","schedule","src","ext":[],"rules":[],"workers":1}`. Returns `201`. |
 | `GET` | `/api/programs/{id}` | Get a single program. |
 | `PUT` | `/api/programs/{id}` | Replace a program's fields. Same body as POST. |
 | `DELETE` | `/api/programs/{id}` | Delete a program. Returns `204`. |
 | `POST` | `/api/programs/{id}/run` | Render and execute the program. Returns `202 {"run_id":"..."}`; `409` if it is already running. |
+
+| `POST` | `/api/programs/preview` | Render the script for a program body without storing or running it. Returns `{"script":"..."}`. |
+
+`schedule` is a five-field cron expression (or `@daily` and similar) in the
+server's local time; the server starts the program when it fires, and responses
+include `next_run`. Times missed while the server is down are skipped, and a
+program that is still running is not started again. `workers` (1–64, default 1)
+is how many files the program processes at once.
 
 **Program body:**
 ```json
@@ -1361,6 +1461,10 @@ tracking the ones still alive and marks the rest `failed`.
 
 **Run detail** (GET `/api/runs/{id}`) also includes `jobs`: array of `{id, source_path, status, pct, speed, message, updated_at}`; `message` says why a file failed or was skipped.
 
+#### Stats
+
+`GET /api/stats` → `{space_saved_bytes, transcoded, failed}` over the whole history.
+
 #### Health
 
 `GET /api/health` → `{"status":"ok"}`. Always returns `200` while the server is up.
@@ -1383,15 +1487,15 @@ Available Commands:
   init        Write a default config.yaml to the current directory
 
 Flags:
-  -h, --help   help for config
+  -h, --help[=true|false]   help for config
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 
 Use "smelt config [command] --help" for more information about a command.
 ```
@@ -1421,16 +1525,16 @@ Usage:
   smelt config init [flags]
 
 Flags:
-      --force   overwrite an existing config.yaml
-  -h, --help    help for init
+      --force[=true|false]   overwrite an existing config.yaml
+  -h, --help[=true|false]    help for init
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Exit codes
@@ -1455,15 +1559,15 @@ Usage:
   smelt version [flags]
 
 Flags:
-  -h, --help   help for version
+  -h, --help[=true|false]   help for version
 
 Global Flags:
-  -y, --assume-yes          skip confirmation prompts (assume yes) for destructive actions
-      --config string       path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
-      --db string           path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
-      --log-format string   log output format: auto|json|pretty (default "auto")
-      --log-level string    log level: debug|info|warn|error (default "info")
-      --run-id string       unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
+  -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
+      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
+      --log-format string         log output format: auto|json|pretty (default "auto")
+      --log-level string          log level: debug|info|warn|error (default "info")
+      --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
 ### Example output

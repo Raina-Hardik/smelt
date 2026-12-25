@@ -125,10 +125,16 @@ type Program struct {
 	Ext       []string  `json:"ext"`
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
-	Rules     []Rule    `json:"rules"`
-	Schedule  string    `json:"schedule"`
-	Src       string    `json:"src"`
-	UpdatedAt time.Time `json:"updated_at"`
+
+	// NextRun When the schedule fires next; absent without a schedule.
+	NextRun   *time.Time `json:"next_run,omitempty"`
+	Rules     []Rule     `json:"rules"`
+	Schedule  string     `json:"schedule"`
+	Src       string     `json:"src"`
+	UpdatedAt time.Time  `json:"updated_at"`
+
+	// Workers Files processed at once.
+	Workers int `json:"workers"`
 }
 
 // ProgramInput defines model for ProgramInput.
@@ -138,11 +144,20 @@ type ProgramInput struct {
 	Name  *string   `json:"name,omitempty"`
 	Rules *[]Rule   `json:"rules,omitempty"`
 
-	// Schedule Optional cron expression.
+	// Schedule Optional five-field cron expression (or @daily etc.), in the
+	// server's local time. The server starts the program when it fires.
 	Schedule *string `json:"schedule,omitempty"`
 
 	// Src Root directory the program scans.
 	Src string `json:"src"`
+
+	// Workers Files processed at once.
+	Workers *int `json:"workers,omitempty"`
+}
+
+// ProgramPreview defines model for ProgramPreview.
+type ProgramPreview struct {
+	Script string `json:"script"`
 }
 
 // Rule Ordered decision rule — first rule whose conditions all match wins.
@@ -206,6 +221,13 @@ type RunLog struct {
 	NextOffset int64  `json:"next_offset"`
 }
 
+// Stats defines model for Stats.
+type Stats struct {
+	Failed          int   `json:"failed"`
+	SpaceSavedBytes int64 `json:"space_saved_bytes"`
+	Transcoded      int   `json:"transcoded"`
+}
+
 // ProgramID defines model for ProgramID.
 type ProgramID = string
 
@@ -236,6 +258,9 @@ type GetRunLogParams struct {
 // CreateProgramJSONRequestBody defines body for CreateProgram for application/json ContentType.
 type CreateProgramJSONRequestBody = ProgramInput
 
+// PreviewProgramJSONRequestBody defines body for PreviewProgram for application/json ContentType.
+type PreviewProgramJSONRequestBody = ProgramInput
+
 // UpdateProgramJSONRequestBody defines body for UpdateProgram for application/json ContentType.
 type UpdateProgramJSONRequestBody = ProgramInput
 
@@ -250,6 +275,9 @@ type ServerInterface interface {
 	// CreateProgram Create a program
 	// (POST /api/programs)
 	CreateProgram(w http.ResponseWriter, r *http.Request)
+	// PreviewProgram Render the script a program would run, without storing or running it
+	// (POST /api/programs/preview)
+	PreviewProgram(w http.ResponseWriter, r *http.Request)
 	// DeleteProgram Delete a program
 	// (DELETE /api/programs/{id})
 	DeleteProgram(w http.ResponseWriter, r *http.Request, id ProgramID)
@@ -274,6 +302,9 @@ type ServerInterface interface {
 	// GetRunLog Read a run's output, in chunks suitable for tailing
 	// (GET /api/runs/{id}/log)
 	GetRunLog(w http.ResponseWriter, r *http.Request, id string, params GetRunLogParams)
+	// GetStats Totals over the whole transcode history
+	// (GET /api/stats)
+	GetStats(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -318,6 +349,20 @@ func (siw *ServerInterfaceWrapper) CreateProgram(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateProgram(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewProgram operation middleware
+func (siw *ServerInterfaceWrapper) PreviewProgram(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewProgram(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -571,6 +616,20 @@ func (siw *ServerInterfaceWrapper) GetRunLog(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetStats operation middleware
+func (siw *ServerInterfaceWrapper) GetStats(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStats(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -698,6 +757,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/programs/{id}", wrapper.GetProgram)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/programs/{id}", wrapper.UpdateProgram)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/programs/{id}/run", wrapper.RunProgram)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/programs/preview", wrapper.PreviewProgram)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/stats", wrapper.GetStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/runs", wrapper.ListRuns)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/runs/{id}", wrapper.CancelRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/runs/{id}", wrapper.GetRun)

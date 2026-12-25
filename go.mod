@@ -8,6 +8,7 @@ require (
 	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/google/uuid v1.6.0
 	github.com/oapi-codegen/runtime v1.10.0
+	github.com/robfig/cron/v3 v3.0.1
 	github.com/rs/zerolog v1.35.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0

@@ -6,8 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/Raina-Hardik/smelt/internal/db"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -30,6 +32,49 @@ type runProc struct {
 // the same path plus ".log".
 func (s *Server) scriptPath(runID string) string {
 	return filepath.Join(s.scriptsDir, "smelt-"+runID+".sh")
+}
+
+func (s *Server) render(p workflow.Program) string {
+	bin, _ := os.Executable()
+	if s.binary != "" {
+		bin = s.binary
+	}
+	return workflow.Render(p, workflow.Options{
+		Binary:   bin,
+		Now:      time.Now(),
+		DBSet:    true,
+		DBPath:   s.dbPath,
+		Queue:    true,
+		MaxFiles: s.MaxFiles,
+	})
+}
+
+// invalidProgramError marks a stored program that must not be run.
+type invalidProgramError struct{ err error }
+
+func (e *invalidProgramError) Error() string { return e.err.Error() }
+func (e *invalidProgramError) Unwrap() error { return e.err }
+
+// startStored validates a stored program and starts it.
+func (s *Server) startStored(rec db.ProgramRecord) (string, error) {
+	rules, err := unmarshalRules(rec.RulesJSON)
+	if err != nil {
+		return "", fmt.Errorf("corrupt rules: %w", err)
+	}
+	p := workflow.Program{
+		Name:     rec.Name,
+		Schedule: rec.Schedule,
+		Src:      rec.Src,
+		Ext:      strings.Split(rec.Ext, ","),
+		Rules:    rules,
+		Workers:  rec.Workers,
+	}
+	// Validate again at run time: rows written before input validation existed
+	// (or straight into the database) must not be rendered into a script.
+	if err := workflow.ValidateProgramInput(p.Name, p.Schedule, p.Src, p.Ext, p.Rules); err != nil {
+		return "", &invalidProgramError{err}
+	}
+	return s.startProgram(rec.ID, p)
 }
 
 // startProgram registers a run for a stored program and launches it. It returns
@@ -64,18 +109,7 @@ func (s *Server) startProgram(programID string, p workflow.Program) (string, err
 // it can be cancelled via cancelRun. Returns immediately after the process
 // starts; the script runs to completion in the background.
 func (s *Server) triggerRun(runID string, p workflow.Program) error {
-	bin, _ := os.Executable()
-	if s.binary != "" {
-		bin = s.binary
-	}
-
-	script := workflow.Render(p, workflow.Options{
-		Binary:  bin,
-		Version: "",
-		Now:     time.Now(),
-		DBSet:   true,
-		DBPath:  s.dbPath,
-	})
+	script := s.render(p)
 
 	scriptPath := s.scriptPath(runID)
 	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {

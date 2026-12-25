@@ -58,6 +58,10 @@ vuln:
 generate:
     go generate ./...
 
+# Rewrite the --help blocks in docs/CLI.md from the real help screens.
+docs-help:
+    go test ./cmd -run TestCLIDocMatchesHelp -update-docs
+
 # Fail if generated server code is stale relative to api/openapi.yaml.
 generate-check: generate
     git diff --exit-code -- api/
