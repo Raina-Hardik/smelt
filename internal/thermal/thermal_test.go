@@ -47,7 +47,7 @@ func TestLoadSettlesAtTheLimit(t *testing.T) {
 			load, temp, peak, sum := startLoad, ambient, 0.0, 0.0
 			for i := range 900 { // 30 minutes
 				temp += (ambient + rise*load - temp) * (1 - math.Exp(-2/lag))
-				load = nextLoad(load, temp, limit, 100-temp)
+				load = nextLoad(load, temp, limit)
 				peak = max(peak, temp)
 				if i >= 600 {
 					sum += temp
@@ -64,19 +64,16 @@ func TestLoadSettlesAtTheLimit(t *testing.T) {
 }
 
 func TestNextLoad(t *testing.T) {
-	if got := nextLoad(0.5, 40, 75, 60); got != 0.55 {
+	if got := nextLoad(0.5, 40, 75); got != 0.55 {
 		t.Errorf("cool: %v, want a small step up", got)
 	}
-	if got := nextLoad(1, 40, 75, 60); got != 1 {
+	if got := nextLoad(1, 40, 75); got != 1 {
 		t.Errorf("already full: %v", got)
 	}
-	if got := nextLoad(0.5, 84, 75, 16); got != minLoad {
+	if got := nextLoad(0.5, 84, 75); got != minLoad {
 		t.Errorf("far over: %v, want the minimum", got)
 	}
-	if got := nextLoad(0.5, 95, 75, 5); got != 0 {
-		t.Errorf("near critical: %v, want stopped", got)
-	}
-	if got := nextLoad(0, 60, 75, 40); got < minLoad {
+	if got := nextLoad(0, 60, 75); got < minLoad {
 		t.Errorf("cooled down: %v, want running again", got)
 	}
 }
@@ -124,7 +121,7 @@ func TestSessionSuspendsAndAlwaysResumes(t *testing.T) {
 		if stopped {
 			t.Error("left suspended")
 		}
-		if peak, load := s.Stats(); peak != 97 || load <= 0 || load >= 1 {
+		if peak, _, load := s.Stats(); peak != 97 || load <= 0 || load >= 1 {
 			t.Errorf("stats = %d, %v", peak, load)
 		}
 	})
@@ -211,5 +208,43 @@ func TestReader(t *testing.T) {
 	write("class/thermal/thermal_zone0/trip_point_1_temp", "90000")
 	if r, err := newReader(root, false)(t.Context()); err != nil || r != (reading{86, 90, 14}) {
 		t.Errorf("both kinds: %v, %v", r, err)
+	}
+}
+
+func TestGovernorIgnoresShortSpikes(t *testing.T) {
+	temps := []float64{60, 60, 60, 97, 60, 60, 60}
+	g, err := newGovernor(t.Context(), 75, func(context.Context) (reading, error) {
+		temp := temps[0]
+		if len(temps) > 1 {
+			temps = temps[1:]
+		}
+		return reading{temp, 100, 100 - temp}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loads []float64
+	for i := range 5 {
+		load, _, err := g.next(t.Context(), time.Unix(int64(i*10), 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		loads = append(loads, load)
+	}
+	if loads[2] != 0 {
+		t.Errorf("load at 97 of 100 = %v, want a pause", loads[2])
+	}
+	if loads[3] <= loads[1] {
+		t.Errorf("loads = %v, want it to keep climbing after the spike", loads)
+	}
+}
+
+func TestGovernorBacksOffFromSteadyHeat(t *testing.T) {
+	g, err := newGovernor(t.Context(), 75, fixed(85, 105))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if load, _, _ := g.next(t.Context(), time.Now()); load != minLoad {
+		t.Errorf("load = %v, want %v", load, minLoad)
 	}
 }

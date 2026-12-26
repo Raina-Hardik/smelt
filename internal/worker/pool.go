@@ -376,8 +376,8 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 		heatLost = session.Err
 		spec.Attach = session.Attach
 		defer func() {
-			peak, load := session.Stats()
-			log.Info().Str("file", f.Path).Int("limit_c", heat.Limit()).Int("peak_c", peak).
+			peak, avg, load := session.Stats()
+			log.Info().Str("file", f.Path).Int("limit_c", heat.Limit()).Int("avg_c", avg).Int("peak_c", peak).
 				Int("load_pct", int(load*100+0.5)).Msg("temperature")
 		}()
 	}

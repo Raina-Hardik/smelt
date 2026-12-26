@@ -11,13 +11,17 @@ works with every encoder, hardware or software:
 
 - Encoding starts at 40% load and speeds up while the chip stays below the limit.
 - At the limit it slows down, and keeps adjusting for as long as it runs.
-- Within 5 °C of the hardware's critical temperature it stops until the chip has
+- Within 5 °C of the hardware's critical temperature it pauses until the chip has
   cooled.
 
 `auto` stays 20 °C below the critical temperature the hardware reports, and never
 goes above 75 °C. Give a number from 50 to 95 to choose the limit yourself.
 Encoding takes longer when the limit is low, but quality is not affected. After
-each file, the log shows the hottest temperature and the average load.
+each file, the log shows the average and hottest temperature and the average load.
+
+The limit applies to the typical temperature over about 10 seconds. Modern
+processors can jump 20 °C for a moment whenever any program wakes up, even with no
+encode running, so the hottest reading can be well above the limit.
 
 smelt slows ffmpeg down by pausing it for part of every second. It reads the
 sensors for the processor, for AMD and Intel graphics, and for NVIDIA graphics

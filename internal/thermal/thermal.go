@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,6 +31,7 @@ const (
 
 	period         = time.Second
 	sampleInterval = 2 * time.Second
+	window         = 5 // samples whose median drives the load
 	maxMisses      = 5 // failed samples in a row before the encode is stopped
 )
 
@@ -63,7 +65,8 @@ type Governor struct {
 
 	mu      sync.Mutex
 	load    float64
-	last    float64
+	stopped bool      // the last sample was close to critical
+	recent  []float64 // the last few temperatures, oldest first
 	sampled time.Time
 	misses  int
 }
@@ -82,7 +85,7 @@ func newGovernor(ctx context.Context, limit int, read func(context.Context) (rea
 	if err != nil {
 		return nil, err
 	}
-	g := &Governor{limit: float64(limit), read: read, load: startLoad, last: r.temp}
+	g := &Governor{limit: float64(limit), read: read, load: startLoad, recent: []float64{r.temp}}
 	if limit == Auto {
 		g.limit = min(autoCeiling, r.critical-autoHeadroom)
 	}
@@ -95,35 +98,52 @@ func (g *Governor) Limit() int { return int(g.limit) }
 // next returns the share of time to run (0-1) and the latest temperature,
 // reading the sensors when the previous sample is old enough. It fails once the
 // temperature has been unknown for several samples.
+//
+// A core that turbos for a moment, for any program, can read 20 degrees hotter
+// for one sample. The load follows the median so that it ignores those, while
+// any single sample close to critical still pauses the encode at once.
 func (g *Governor) next(ctx context.Context, now time.Time) (load, temp float64, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if now.Sub(g.sampled) < sampleInterval {
-		return g.load, g.last, nil
+		return g.current(), g.last(), nil
 	}
 	g.sampled = now
 	r, err := g.read(ctx)
 	if err != nil {
 		if g.misses++; g.misses >= maxMisses && ctx.Err() == nil {
-			return 0, g.last, fmt.Errorf("--max-temp: lost the temperature sensors: %w", err)
+			return 0, g.last(), fmt.Errorf("--max-temp: lost the temperature sensors: %w", err)
 		}
 		// Blind for a moment: no faster than the gentle starting load.
 		g.load = min(g.load, startLoad)
-		return g.load, g.last, nil
+		return g.current(), g.last(), nil
 	}
 	g.misses = 0
-	g.last = r.temp
-	g.load = nextLoad(g.load, r.temp, g.limit, r.headroom)
-	return g.load, g.last, nil
+	g.stopped = r.headroom <= 5
+	g.recent = append(g.recent, r.temp)
+	g.recent = g.recent[max(0, len(g.recent)-window):]
+	g.load = nextLoad(g.load, median(g.recent), g.limit)
+	return g.current(), g.last(), nil
 }
 
-// nextLoad is the control step: climb slowly, retreat quickly, and stop
-// altogether close to the point where the hardware protects itself.
-func nextLoad(load, temp, limit, headroom float64) float64 {
+func (g *Governor) last() float64 { return g.recent[len(g.recent)-1] }
+
+func (g *Governor) current() float64 {
+	if g.stopped {
+		return 0
+	}
+	return g.load
+}
+
+func median(v []float64) float64 {
+	v = slices.Sorted(slices.Values(v))
+	return v[len(v)/2]
+}
+
+// nextLoad is the control step: climb slowly, retreat quickly.
+func nextLoad(load, temp, limit float64) float64 {
 	over := temp - limit
 	switch {
-	case headroom <= 5:
-		return 0
 	case over >= 8:
 		return minLoad
 	case over > 0:
@@ -139,7 +159,8 @@ type Session struct {
 	g *Governor
 
 	mu            sync.Mutex
-	peak          float64
+	peak, sum     float64
+	samples       int
 	ran, measured time.Duration
 	err           error
 }
@@ -147,14 +168,14 @@ type Session struct {
 // Session starts tracking one file.
 func (g *Governor) Session() *Session { return &Session{g: g} }
 
-// Stats reports the hottest temperature seen and the average load (0-1).
-func (s *Session) Stats() (peak int, load float64) {
+// Stats reports the hottest and average temperature and the average load (0-1).
+func (s *Session) Stats() (peak, avg int, load float64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.measured == 0 {
-		return int(s.peak), 1
+		return int(s.peak), int(s.peak), 1
 	}
-	return int(s.peak), s.ran.Seconds() / s.measured.Seconds()
+	return int(s.peak), int(s.sum/float64(s.samples) + 0.5), s.ran.Seconds() / s.measured.Seconds()
 }
 
 // Err is set when an encode was stopped because its temperature was unknown.
@@ -222,6 +243,8 @@ func (s *Session) note(temp float64, ran time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.peak = max(s.peak, temp)
+	s.sum += temp
+	s.samples++
 	s.ran += ran
 	s.measured += period
 }
