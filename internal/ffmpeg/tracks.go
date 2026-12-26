@@ -2,9 +2,7 @@ package ffmpeg
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,57 +64,6 @@ func NormalizeLang(code string) (string, error) {
 		return "", fmt.Errorf("unknown language code %q", code)
 	}
 	return b.ISO3(), nil
-}
-
-// Tracks holds the normalized language of each audio and subtitle stream, in
-// stream order. Untagged streams have an empty language.
-type Tracks struct {
-	Audio, Subs []string
-}
-
-// ProbeTracks reads the languages of path's audio and subtitle streams.
-func ProbeTracks(ctx context.Context, path string) (*Tracks, error) {
-	out, err := exec.CommandContext(ctx, "ffprobe",
-		"-v", "error",
-		"-show_entries", "stream=codec_type:stream_tags=language",
-		"-of", "json",
-		path,
-	).Output()
-	if err != nil {
-		return nil, err
-	}
-	return parseTracks(out)
-}
-
-func parseTracks(data []byte) (*Tracks, error) {
-	var doc struct {
-		Streams []struct {
-			Type string            `json:"codec_type"`
-			Tags map[string]string `json:"tags"`
-		} `json:"streams"`
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parse ffprobe track output: %w", err)
-	}
-	t := &Tracks{}
-	for _, s := range doc.Streams {
-		var lang string
-		for k, v := range s.Tags {
-			if strings.EqualFold(k, "language") {
-				lang, _ = NormalizeLang(v)
-			}
-		}
-		if lang == "und" {
-			lang = ""
-		}
-		switch s.Type {
-		case "audio":
-			t.Audio = append(t.Audio, lang)
-		case "subtitle":
-			t.Subs = append(t.Subs, lang)
-		}
-	}
-	return t, nil
 }
 
 // HasLang reports whether any track is tagged with the given language code.

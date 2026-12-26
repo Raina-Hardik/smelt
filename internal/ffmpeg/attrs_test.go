@@ -42,38 +42,3 @@ func TestHWPipelineBitDepth(t *testing.T) {
 		}
 	}
 }
-
-func TestParseAttrs(t *testing.T) {
-	// Canned ffprobe -of default=noprint_wrappers=1 output in ffprobe's real
-	// field order: codec_name and profile print *before* codec_type within
-	// each stream (verified against ffmpeg n8.1.2). The audio stream's
-	// codec_name/profile must not clobber the video stream's.
-	out := `codec_name=hevc
-profile=Main 10
-codec_type=video
-width=3840
-height=2160
-pix_fmt=yuv420p10le
-codec_name=aac
-profile=LC
-codec_type=audio
-duration=4242.5
-bit_rate=15000000
-`
-	a := parseAttrs(out)
-	if a.VideoCodec != "hevc" || a.AudioCodec != "aac" {
-		t.Errorf("codecs = %q/%q", a.VideoCodec, a.AudioCodec)
-	}
-	if a.Profile != "Main 10" {
-		t.Errorf("Profile = %q, want Main 10", a.Profile)
-	}
-	if a.PixFmt != "yuv420p10le" || a.BitDepth != 10 {
-		t.Errorf("PixFmt/BitDepth = %q/%d, want yuv420p10le/10", a.PixFmt, a.BitDepth)
-	}
-	if a.Width != 3840 || a.Height != 2160 {
-		t.Errorf("dims = %dx%d", a.Width, a.Height)
-	}
-	if a.BitRate != 15000 || a.DurationS != 4242.5 {
-		t.Errorf("bitrate/duration = %d/%f", a.BitRate, a.DurationS)
-	}
-}

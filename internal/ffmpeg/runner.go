@@ -8,7 +8,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -95,10 +94,14 @@ func (e *OSError) Unwrap() error { return e.Err }
 // spec.ChunkDuration set and a source long enough to split, the transcode runs
 // as a series of bounded segment encodes (see runChunked).
 func Run(ctx context.Context, src, dst string, spec EncodeSpec, onProgress func(ProgressEvent)) error {
-	total, _ := probeDuration(ctx, src)
+	info, err := probe(ctx, src)
+	if err != nil {
+		info = &mediaInfo{} // ffmpeg itself reports what is wrong with the file
+	}
+	total := info.Format.Duration.duration()
 
 	if spec.ChunkDuration > 0 && total > 2*spec.ChunkDuration {
-		done, err := runChunked(ctx, src, dst, spec, total, onProgress)
+		done, err := runChunked(ctx, src, dst, spec, total, info.videoStartOffset(), onProgress)
 		if done || err != nil {
 			return err
 		}
@@ -568,145 +571,6 @@ func CheckDeps() error {
 	return nil
 }
 
-// FileHealth summarises the result of a quick ffprobe health check.
-type FileHealth struct {
-	VideoCodec string
-	HasVideo   bool
-	Duration   time.Duration
-}
-
-// ProbeHealth runs ffprobe against path and returns basic stream information.
-// An error means ffprobe could not open the file — i.e. the file is corrupt or
-// unreadable. A nil error with HasVideo=false means the container is valid but
-// carries no video stream (e.g. audio-only).
-func ProbeHealth(ctx context.Context, path string) (*FileHealth, error) {
-	out, err := exec.CommandContext(ctx, "ffprobe",
-		"-v", "error",
-		"-show_entries", "stream=codec_type,codec_name:format=duration",
-		"-of", "default=noprint_wrappers=1",
-		path,
-	).Output()
-	if err != nil {
-		return nil, err
-	}
-	return parseHealth(string(out)), nil
-}
-
-// parseHealth reads ffprobe's default-format key=value output. ffprobe prints
-// each stream's codec_name before its codec_type regardless of the order they
-// are requested in, so the name is held until the type that follows it.
-func parseHealth(out string) *FileHealth {
-	info := &FileHealth{}
-	var pendingName string
-	for line := range strings.SplitSeq(out, "\n") {
-		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
-		if !ok {
-			continue
-		}
-		switch k {
-		case "codec_name":
-			pendingName = v
-		case "codec_type":
-			if v == "video" && !info.HasVideo {
-				info.HasVideo = true
-				info.VideoCodec = pendingName
-			}
-			pendingName = ""
-		case "duration":
-			if secs, err := strconv.ParseFloat(v, 64); err == nil {
-				info.Duration = time.Duration(secs * float64(time.Second))
-			}
-		}
-	}
-	return info
-}
-
-// ProbeDolbyVision reports whether the primary video stream carries a Dolby
-// Vision configuration record (RPU side data). smelt has no DV passthrough —
-// a plain re-encode silently drops the RPU layer — so this gates the
-// --i-know-this-drops-hdr safety check rather than feeding an encode
-// decision. Errors propagate so callers can choose whether to fail closed or
-// open on an unreadable file.
-func ProbeDolbyVision(ctx context.Context, path string) (bool, error) {
-	out, err := exec.CommandContext(ctx, "ffprobe",
-		"-v", "error",
-		"-select_streams", "v:0",
-		"-show_entries", "stream_side_data=side_data_type",
-		"-of", "default=noprint_wrappers=1:nokey=1",
-		path,
-	).Output()
-	if err != nil {
-		return false, err
-	}
-	return strings.Contains(string(out), "DOVI configuration record"), nil
-}
-
-// ProbeVideoCodec returns the codec_name of the first video stream (e.g.
-// "hevc", "h264", "av1", "vp9"), used to smart-skip files already in the target
-// codec. Errors propagate so callers can choose not to skip on probe failure.
-func ProbeVideoCodec(ctx context.Context, path string) (string, error) {
-	out, err := exec.CommandContext(ctx, "ffprobe",
-		"-v", "error",
-		"-select_streams", "v:0",
-		"-show_entries", "stream=codec_name",
-		"-of", "default=noprint_wrappers=1:nokey=1",
-		path,
-	).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
-func probeDuration(ctx context.Context, path string) (time.Duration, error) {
-	out, err := exec.CommandContext(ctx, "ffprobe",
-		"-v", "error",
-		"-show_entries", "format=duration",
-		"-of", "default=noprint_wrappers=1:nokey=1",
-		path,
-	).Output()
-	if err != nil {
-		return 0, err
-	}
-	secs, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
-	if err != nil {
-		return 0, err
-	}
-	return time.Duration(secs * float64(time.Second)), nil
-}
-
-// FileAttrs carries per-file attributes used by the smelt match command and
-// the per-file hardware-decode decision (codec × profile × pix_fmt is the
-// decode-probe cache key; BitDepth drives nv12/p010 and main10 selection).
-type FileAttrs struct {
-	VideoCodec string
-	AudioCodec string
-	Profile    string // video profile as ffprobe reports it (e.g. "Main 10", "High")
-	PixFmt     string // video pixel format (e.g. yuv420p, yuv420p10le)
-	BitDepth   int    // bits per component derived from PixFmt (8 when unsuffixed)
-	Height     int64
-	Width      int64
-	BitRate    int64 // kbps, overall container bitrate
-	DurationS  float64
-}
-
-// pixFmtDepthRe captures the bit-depth suffix ffmpeg pixel formats carry
-// directly before their endianness marker (yuv420p10le → 10, p016le → 16).
-var pixFmtDepthRe = regexp.MustCompile(`(\d{1,2})(le|be)$`)
-
-// bitDepthFromPixFmt derives bits per component from a pixel format name.
-// Formats without a depth+endianness suffix (yuv420p, nv12, …) are 8-bit.
-func bitDepthFromPixFmt(pixFmt string) int {
-	if pixFmt == "" {
-		return 0
-	}
-	if m := pixFmtDepthRe.FindStringSubmatch(pixFmt); m != nil {
-		d, _ := strconv.Atoi(m[1])
-		return d
-	}
-	return 8
-}
-
 // HWPipelineBitDepth returns 8 or 10 for the 4:2:0 pixel formats the hardware
 // pipeline supports, and 0 for everything else (12-bit, 4:2:2, 4:4:4, exotic
 // formats) — those always take the software pipeline; no p010 mapping is
@@ -719,71 +583,6 @@ func HWPipelineBitDepth(pixFmt string) int {
 		return 10
 	}
 	return 0
-}
-
-// ProbeAttrs queries a file for the attributes used by smelt match and the
-// hardware-decode decision.
-func ProbeAttrs(ctx context.Context, path string) (*FileAttrs, error) {
-	out, err := exec.CommandContext(ctx, "ffprobe",
-		"-v", "error",
-		"-show_entries", "stream=codec_type,codec_name,profile,pix_fmt,height,width:format=bit_rate,duration",
-		"-of", "default=noprint_wrappers=1",
-		path,
-	).Output()
-	if err != nil {
-		return nil, err
-	}
-	return parseAttrs(string(out)), nil
-}
-
-// parseAttrs consumes ffprobe's default-format output. ffprobe prints a
-// stream's codec_name and profile *before* its codec_type line, so those two
-// are buffered per stream and committed once the type is known; the fields
-// printed after codec_type (pix_fmt, width, height) key off it directly.
-func parseAttrs(out string) *FileAttrs {
-	a := &FileAttrs{}
-	var lastType, pendingName, pendingProfile string
-	for line := range strings.SplitSeq(out, "\n") {
-		k, v, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-		switch k {
-		case "codec_name":
-			pendingName = v
-		case "profile":
-			pendingProfile = v
-		case "codec_type":
-			lastType = v
-			if v == "video" && a.VideoCodec == "" {
-				a.VideoCodec = pendingName
-				a.Profile = pendingProfile
-			} else if v == "audio" && a.AudioCodec == "" {
-				a.AudioCodec = pendingName
-			}
-			pendingName, pendingProfile = "", ""
-		case "pix_fmt":
-			if lastType == "video" && a.PixFmt == "" {
-				a.PixFmt = v
-				a.BitDepth = bitDepthFromPixFmt(v)
-			}
-		case "height":
-			if lastType == "video" && a.Height == 0 { // later video streams are cover art
-				a.Height, _ = strconv.ParseInt(v, 10, 64)
-			}
-		case "width":
-			if lastType == "video" && a.Width == 0 {
-				a.Width, _ = strconv.ParseInt(v, 10, 64)
-			}
-		case "bit_rate":
-			if br, err := strconv.ParseInt(v, 10, 64); err == nil {
-				a.BitRate = br / 1000
-			}
-		case "duration":
-			a.DurationS, _ = strconv.ParseFloat(v, 64)
-		}
-	}
-	return a
 }
 
 func truncate(s string, n int) string {

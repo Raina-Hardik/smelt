@@ -159,9 +159,12 @@ func TestRunChunkedIntegration(t *testing.T) {
 			t.Errorf("output missing %q:\n%s", want, s)
 		}
 	}
-	d, err := probeDuration(context.Background(), dst)
-	if err != nil || d < 11*time.Second || d > 13*time.Second {
-		t.Errorf("duration = %v, %v; want ~12s", d, err)
+	h, err := ProbeHealth(context.Background(), dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := h.Duration; d < 11*time.Second || d > 13*time.Second {
+		t.Errorf("duration = %v; want ~12s", d)
 	}
 }
 
@@ -404,7 +407,7 @@ func TestChunkedMatchesSinglePassIntegration(t *testing.T) {
 			if a, b := framesOf(t, src), framesOf(t, dst); a != b {
 				t.Errorf("frame count: source=%s chunked=%s", a, b)
 			}
-			dur := func(p string) time.Duration { d, _ := probeDuration(ctx, p); return d }
+			dur := func(p string) time.Duration { h, _ := ProbeHealth(ctx, p); return h.Duration }
 			if d1, d2 := dur(single), dur(dst); d2 < d1-100*time.Millisecond || d2 > d1+100*time.Millisecond {
 				t.Errorf("duration: single=%v chunked=%v", d1, d2)
 			}
