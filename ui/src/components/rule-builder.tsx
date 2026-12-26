@@ -148,6 +148,7 @@ function Action({ rule, onChange }: { rule: DraftRule; onChange: (p: Partial<Dra
   const id = useId()
   const o = rule.options
   const set = (patch: Partial<TranscodeOptions>) => onChange({ options: { ...o, ...patch } })
+  const copying = o.codec === "copy"
   const fallback = o.profile ? "From profile" : "Default"
   return (
     <div className="space-y-4 border-t pt-4">
@@ -168,14 +169,14 @@ function Action({ rule, onChange }: { rule: DraftRule; onChange: (p: Partial<Dra
               label="Video codec"
               value={o.codec}
               none={o.profile ? fallback : "Default (H.265)"}
-              options={["h265", "av1", "h264", "vp9"]}
-              names={{ h265: "H.265", av1: "AV1", h264: "H.264", vp9: "VP9" }}
-              onChange={(codec) => set({ codec })}
+              options={["h265", "av1", "h264", "vp9", "copy"]}
+              names={{ h265: "H.265", av1: "AV1", h264: "H.264", vp9: "VP9", copy: "Leave video as it is" }}
+              onChange={(codec) => set(codec === "copy" ? { codec, crf: "", preset: "", maxHeight: "" } : { codec })}
             />
             <Labelled id={`${id}-crf`} label="Quality (CRF)" hint="0 to 51, lower is better">
-              <Input id={`${id}-crf`} aria-describedby={`${id}-crf-hint`} type="number" min={0} max={51} placeholder={fallback} value={o.crf} onChange={(e) => set({ crf: e.target.value })} />
+              <Input id={`${id}-crf`} aria-describedby={`${id}-crf-hint`} type="number" min={0} max={51} disabled={copying} placeholder={copying ? "Not used" : fallback} value={o.crf} onChange={(e) => set({ crf: e.target.value })} />
             </Labelled>
-            <Choice id={`${id}-preset`} label="Speed preset" value={o.preset} none={fallback} options={PRESETS} onChange={(preset) => set({ preset })} />
+            <Choice id={`${id}-preset`} label="Speed preset" value={o.preset} disabled={copying} none={copying ? "Not used" : fallback} options={PRESETS} onChange={(preset) => set({ preset })} />
             <Labelled id={`${id}-al`} label="Keep audio in" hint="such as eng,jpn; empty keeps all">
               <Input id={`${id}-al`} aria-describedby={`${id}-al-hint`} value={o.audioLang} onChange={(e) => set({ audioLang: e.target.value.replaceAll(" ", "") })} />
             </Labelled>
@@ -183,7 +184,7 @@ function Action({ rule, onChange }: { rule: DraftRule; onChange: (p: Partial<Dra
               <Input id={`${id}-sl`} aria-describedby={`${id}-sl-hint`} value={o.subLang} onChange={(e) => set({ subLang: e.target.value.replaceAll(" ", "") })} />
             </Labelled>
             <Labelled id={`${id}-mh`} label="Limit height to" hint="such as 1080; smaller video is never enlarged">
-              <Input id={`${id}-mh`} aria-describedby={`${id}-mh-hint`} type="number" min={144} step={2} placeholder={o.profile ? fallback : "No limit"} value={o.maxHeight} onChange={(e) => set({ maxHeight: e.target.value })} />
+              <Input id={`${id}-mh`} aria-describedby={`${id}-mh-hint`} type="number" min={144} step={2} disabled={copying} placeholder={copying ? "Not used" : o.profile ? fallback : "No limit"} value={o.maxHeight} onChange={(e) => set({ maxHeight: e.target.value })} />
             </Labelled>
             <div className="sm:col-span-2 lg:col-span-1">
               <Labelled id={`${id}-other`} label="Other flags" hint="any smelt transcode flag, such as --audio-codec aac">
@@ -234,14 +235,15 @@ interface ChoiceProps {
   none: string
   options: string[]
   names?: Record<string, string>
+  disabled?: boolean
   onChange: (v: string) => void
 }
 
-function Choice({ id, label, value, none, options, names, onChange }: ChoiceProps) {
+function Choice({ id, label, value, none, options, names, disabled, onChange }: ChoiceProps) {
   return (
     <Labelled id={id} label={label}>
       <div className="[&>div]:w-full">
-        <NativeSelect id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <NativeSelect id={id} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
           <NativeSelectOption value="">{none}</NativeSelectOption>
           {value && !options.includes(value) && <NativeSelectOption value={value}>{value}</NativeSelectOption>}
           {options.map((v) => (
