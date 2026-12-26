@@ -334,3 +334,7 @@ Initial project scaffolding generated using Claude Sonnet 4.6.
 
 Community health files generated using Claude Sonnet 5 (Claude Code).
 - `#910c157` docs: add code of conduct, PR template, and issue templates
+
+Web dashboard (`ui/`) generated using Claude Opus 5.6 (Claude Code).
+- `#ce3edce` feat(ui): add the web dashboard (#42)
+- `#8e9c761` feat(ui): add height limit and keep-if-smaller controls (#49)
