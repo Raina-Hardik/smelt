@@ -35,6 +35,44 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
+  # Best effort (see the README): the tests run, but Windows is not a priority.
+  test-windows:
+    permissions:
+      contents: read
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  # Best effort (see the README): the BSDs only have to build.
+  build-bsd:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [freebsd, openbsd, netbsd]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go vet ./...
+        env:
+          GOOS: ${{ matrix.goos }}
+      - run: go build -o /dev/null .
+        env:
+          GOOS: ${{ matrix.goos }}
+          CGO_ENABLED: "0"
+
   integration:
     permissions:
       contents: read
@@ -131,7 +169,7 @@ jobs:
 
   release-create:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, test-macos, lint, integration, integration-alpine, vuln, ui]
+    needs: [test, test-macos, test-windows, build-bsd, lint, integration, integration-alpine, vuln, ui]
     permissions:
       contents: write
     runs-on: ubuntu-latest
