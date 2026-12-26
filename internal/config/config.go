@@ -257,6 +257,16 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("--audio-lang/--sub-lang: %w", err)
 		}
 	}
+	if ffmpeg.IsVideoCopy(c.Codec) {
+		switch {
+		case c.MaxHeight != 0:
+			return errors.New("--codec copy cannot be combined with --max-height: scaling needs a re-encode")
+		case c.ChunkDuration != 0:
+			return errors.New("--codec copy cannot be combined with --chunk-duration: there is nothing to encode")
+		case hasVideoFilter(c.ExtraArgs):
+			return errors.New("--codec copy cannot be combined with a video filter --ffmpeg-arg: filtering needs a re-encode")
+		}
+	}
 	if c.MaxHeight != 0 {
 		if c.MaxHeight < 144 || c.MaxHeight%2 != 0 {
 			return fmt.Errorf("--max-height %d must be 0 (off) or an even number of at least 144", c.MaxHeight)

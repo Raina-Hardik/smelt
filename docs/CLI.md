@@ -130,6 +130,7 @@ Usage:
 Examples:
   smelt transcode --src /mnt/media --ext mkv,mp4 --codec h265 --workers 8
   smelt transcode --src /mnt/media --dry-run
+  smelt transcode --src /mnt/media --inplace --codec copy --audio-lang eng --sub-lang eng
   smelt transcode --src /mnt/media --inplace --codec h264 --crf 22 --preset fast
   smelt transcode --src /mnt/media --profile web
   smelt transcode --src /mnt/media --output-dir /mnt/transcoded
@@ -140,7 +141,7 @@ Flags:
       --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --codec string                         target video codec: h264|h265|av1|vp9, or copy to leave the video untouched and only change tracks, audio or container; files that would not change are skipped (default "h265")
       --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
       --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
       --dry-run[=true|false]                 print transcode plan without executing anything
@@ -181,7 +182,7 @@ Global Flags:
 |---|---|---|---|
 | `--audio-codec` | string | `copy` | Audio codec. `copy` stream-copies the audio untouched (no re-encode). Other values re-encode: `aac`, `opus` (→ `libopus`), `mp3` (→ `libmp3lame`), `ac3`, `flac`. |
 | `--audio-bitrate` | string | _(encoder default)_ | Target audio bitrate when re-encoding, e.g. `192k`. Ignored when `--audio-codec=copy`. |
-| `--codec` | string | `h265` | Target video codec. Valid values: `h264`, `h265`, `av1`, `vp9`. Maps to `libx264`, `libx265`, `libsvtav1`, `libvpx-vp9` respectively. |
+| `--codec` | string | `h265` | Target video codec. Valid values: `h264`, `h265`, `av1`, `vp9`, `copy`. The first four map to `libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`. `copy` leaves the video untouched, so removing tracks (`--audio-lang`, `--sub-lang`, `--subs drop`), converting audio or changing the container (`--to`) takes seconds and costs no quality. Files it would not change are skipped (`--force` overrides). It cannot be combined with `--max-height`, `--chunk-duration` or video filters. |
 | `--crf` | int | `23` | Constant Rate Factor controlling quality vs. file size. Lower values produce higher quality. Valid range: 0–51. |
 | `--chunk-duration` | duration | `0` (off) | Split each source into time ranges of about this length (e.g. `10m`), encoding each in its own ffmpeg process, then join them. Bounds how long any single process runs, which helps thermally limited hardware; it complements `--decode-threads`/`--workers`, which limit *how hard* ffmpeg runs rather than for how long. Minimum `10s`. Sources shorter than twice the chunk length are encoded in one pass as usual. Cuts are frame-accurate (each range is decoded from the original, not stream-copied), so no frames are lost at boundaries, including on open-GOP HEVC. Audio and subtitles are never chunked: they are taken from the original in the final join, so audio is processed once with no seams. Needs roughly the output's size in extra free space next to it while a file is in flight. `--ffmpeg-arg` values are split by purpose: video-encode arguments (`-vf scale=…`, `-x265-params`, …) apply to every chunk, while container, metadata and audio/subtitle arguments (`-metadata`, `-movflags`, `-b:a`, `-af`, …) are applied once, in the final join. Arguments that change the timeline or stream selection (`-ss`, `-t`, `-r`, `-map`, `fps`/`trim` filters, …) cannot be applied per chunk, so smelt warns and encodes that run in a single pass instead. Every chunk's frame count is checked against the source; a chunk that comes back wrong (some hardware decoders, notably Intel QSV, return extra frames when seeking) is redone with software decode, and a file that still disagrees is encoded in a single pass with a warning. A run interrupted after at least one finished chunk (Ctrl-C, SIGTERM, a crash) keeps them in `<name>.transcoded.<ext>.chunks`, and the next run of the same file with the same settings resumes from there; the directory is removed on success and on any other failure, and `smelt clean` removes leftovers (only directories carrying smelt's marker file). |
 | `--chunk-cooldown` | duration | `0` | Pause between consecutive segments when `--chunk-duration` is set (e.g. `30s`), letting the hardware cool. No pause after the last segment. |
@@ -388,7 +389,7 @@ Flags:
       --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --codec string                         target video codec: h264|h265|av1|vp9, or copy to leave the video untouched and only change tracks, audio or container; files that would not change are skipped (default "h265")
       --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
       --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
       --dry-run[=true|false]                 print each pass's transcode plan without executing anything
@@ -497,7 +498,7 @@ Flags:
       --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --codec string                         target video codec: h264|h265|av1|vp9, or copy to leave the video untouched and only change tracks, audio or container; files that would not change are skipped (default "h265")
       --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
       --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
       --ext strings                          file extensions to match (default [mkv,mp4,avi])
@@ -830,7 +831,7 @@ Flags:
       --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --codec string                         target video codec: h264|h265|av1|vp9, or copy to leave the video untouched and only change tracks, audio or container; files that would not change are skipped (default "h265")
       --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
       --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
       --ext strings                          file extensions to match (default [mkv,mp4,avi])
@@ -1173,7 +1174,7 @@ Flags:
       --audio-lang strings                   keep only audio tracks in these languages, e.g. eng,jpn; untagged tracks are kept, and all audio is kept if none matches (default: keep all)
       --chunk-cooldown duration              pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down
       --chunk-duration duration              split each source into time ranges of about this length (e.g. 10m), encoding each in its own ffmpeg process; bounds how long any one process runs on thermally limited hardware (0 = off, minimum 10s). Needs roughly the output's size in extra free space next to it while a file is in flight
-      --codec string                         target video codec: h264|h265|av1|vp9 (default "h265")
+      --codec string                         target video codec: h264|h265|av1|vp9, or copy to leave the video untouched and only change tracks, audio or container; files that would not change are skipped (default "h265")
       --crf int                              constant rate factor 0-51; lower = higher quality (default 23)
       --decode-threads int                   cap ffmpeg's decoder thread count (0 = ffmpeg default); unlike --ffmpeg-arg this lands before -i, so it constrains the decode side, not just the encoder; omitted while hardware decode is active, still applied on every software-decode path
       --ffmpeg-arg stringArray               raw ffmpeg argument passed through verbatim; repeatable (e.g. --ffmpeg-arg=-vf --ffmpeg-arg=scale=1280:-2)

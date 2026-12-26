@@ -164,6 +164,10 @@ func (r ResourceProfile) GovernorHint() string {
 // exists so it's visible before ffmpeg starts, not discovered via a thermal
 // shutdown. Call once per run, including on the --dry-run path.
 func LogResourceProfile(encoder, backend string, decodeThreads int, hwdecode string) {
+	if ffmpeg.IsVideoCopy(encoder) {
+		log.Info().Msg("video is copied, not re-encoded")
+		return
+	}
 	r := BuildResourceProfile(encoder, backend, decodeThreads, hwdecode)
 	if r.DecodeHW {
 		log.Info().Str("decode", r.DecodeLabel()).Str("encode", backend).Str("encoder", encoder).Msgf("full hardware pipeline: %s", backend)
@@ -545,6 +549,9 @@ func (p *Pool) checkChunkable(spec *ffmpeg.EncodeSpec) {
 // cannot carry 10-bit HDR through the common 8-bit builds, so that target is
 // flagged instead of silently degrading.
 func (p *Pool) applyHDR(ctx context.Context, path string, spec *ffmpeg.EncodeSpec) {
+	if ffmpeg.IsVideoCopy(spec.Codec) {
+		return // the stream already carries it
+	}
 	hdr, err := probeHDR(ctx, path)
 	if err != nil {
 		log.Debug().Err(err).Str("file", path).Msg("HDR probe failed; treating the source as SDR")
@@ -766,11 +773,28 @@ func Plan(ctx context.Context, files []scanner.MediaFile, cfg *config.Config, da
 		}
 	}
 
+	if ffmpeg.IsVideoCopy(cfg.Codec) && !cfg.Force {
+		changing := todo[:0]
+		for _, f := range todo {
+			if copyChangesNothing(ctx, f.Path, cfg) {
+				skipped++
+				continue
+			}
+			changing = append(changing, f)
+		}
+		todo = changing
+	}
+
 	if cfg.AllowHDRLoss {
 		return todo, skipped, 0
 	}
 	kept := todo[:0]
 	for _, f := range todo {
+		// Copying the video keeps the Dolby Vision layer, and mkv can describe it.
+		if ffmpeg.IsVideoCopy(cfg.Codec) && strings.EqualFold(filepath.Ext(OutputPath(f, cfg)), ".mkv") {
+			kept = append(kept, f)
+			continue
+		}
 		if isDV, err := ffmpeg.ProbeDolbyVision(ctx, f.Path); err == nil && isDV {
 			blocked++
 			log.Warn().Str("file", f.Path).Msg("blocked: Dolby Vision source; re-encode would silently drop the RPU layer — pass --i-know-this-drops-hdr to proceed anyway")
@@ -817,6 +841,38 @@ func planInplace(files []scanner.MediaFile, cfg *config.Config, database *db.DB,
 		todo = append(todo, f)
 	}
 	return todo, skipped
+}
+
+// copyChangesNothing reports whether --codec copy would only rewrite the same
+// tracks into the same container. When in doubt it says no, so that the run
+// tries the file and reports what is wrong with it.
+func copyChangesNothing(ctx context.Context, path string, cfg *config.Config) bool {
+	if !strings.EqualFold(outExt(path, cfg.Container), filepath.Ext(path)) {
+		return false
+	}
+	tracks, err := ffmpeg.ProbeTracks(ctx, path)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(cfg.SubtitleMode, "drop") {
+		if len(tracks.Subs) > 0 {
+			return false
+		}
+	} else if len(cfg.SubLangs) > 0 {
+		if keep, _ := ffmpeg.SelectTracks(tracks.Subs, cfg.SubLangs); len(keep) < len(tracks.Subs) {
+			return false
+		}
+	}
+	if len(cfg.AudioLangs) > 0 {
+		if keep, matched := ffmpeg.SelectTracks(tracks.Audio, cfg.AudioLangs); matched && len(keep) < len(tracks.Audio) {
+			return false
+		}
+	}
+	if cfg.AudioCodec != "" && !strings.EqualFold(cfg.AudioCodec, "copy") && len(tracks.Audio) > 0 {
+		attrs, err := probeAttrs(ctx, path)
+		return err == nil && strings.EqualFold(attrs.AudioCodec, cfg.AudioCodec)
+	}
+	return true
 }
 
 // keptBefore reports whether --only-if-smaller already discarded an encode of

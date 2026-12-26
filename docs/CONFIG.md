@@ -32,7 +32,7 @@ smelt:
 transcode:
   src: ""                     # string   — source directory path (required)
   ext: [mkv, mp4, avi]        # []string — extensions to match, no leading dot
-  codec: h265                 # string   — h264 | h265 | av1 | vp9
+  codec: h265                 # string   — h264 | h265 | av1 | vp9 | copy
   crf: 23                     # int      — constant rate factor, 0–51
   preset: medium              # string   — encoding preset (normalized per encoder)
   hwaccel: auto               # string   — auto | none | nvenc | qsv | vaapi | amf | videotoolbox
@@ -266,7 +266,7 @@ transcode:
 |---|---|
 | Type | `string` |
 | Default | `h265` |
-| Valid values | `h264` \| `h265` \| `av1` \| `vp9` |
+| Valid values | `h264` \| `h265` \| `av1` \| `vp9` \| `copy` (leave the video untouched) |
 | CLI flag | `--codec` |
 | Env var | `SMELT_CODEC` |
 
