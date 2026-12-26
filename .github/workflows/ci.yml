@@ -55,12 +55,15 @@ jobs:
       - run: go test -tags integration -count=1 -timeout 8m ./...
 
   # The Docker image is what gets deployed, so test against its base and its
-  # ffmpeg build, not just Ubuntu's.
+  # ffmpeg build, not just Ubuntu's. --init matches the image, where tini is
+  # PID 1 and reaps what a cancelled run leaves behind.
   integration-alpine:
     permissions:
       contents: read
     runs-on: ubuntu-latest
-    container: alpine:3.25
+    container:
+      image: alpine:3.25
+      options: --init
     timeout-minutes: 15
     env:
       GOTOOLCHAIN: auto
