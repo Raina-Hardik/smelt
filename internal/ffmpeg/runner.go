@@ -2,7 +2,6 @@ package ffmpeg
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -90,9 +89,6 @@ type OSError struct {
 func (e *OSError) Error() string { return fmt.Sprintf("OS error for %q: %v", e.FilePath, e.Err) }
 func (e *OSError) Unwrap() error { return e.Err }
 
-var timeRe = regexp.MustCompile(`time=(\d{2}):(\d{2}):(\d{2})\.(\d{2})`)
-var speedRe = regexp.MustCompile(`speed=\s*([\d.]+)x`)
-
 // Run transcodes src → dst using spec, calling onProgress for each parsed
 // progress line. onProgress may be nil. ctx cancellation kills ffmpeg. With
 // spec.ChunkDuration set and a source long enough to split, the transcode runs
@@ -113,6 +109,7 @@ func Run(ctx context.Context, src, dst string, spec EncodeSpec, onProgress func(
 // execFFmpeg runs ffmpeg with args, parsing progress against total. src labels
 // progress events and errors.
 func execFFmpeg(ctx context.Context, src string, args []string, spec EncodeSpec, total time.Duration, onProgress func(ProgressEvent)) error {
+	args = append([]string{"-nostats", "-progress", "pipe:1"}, args...)
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	// The parent-death signal follows the thread that started the child, so
 	// that thread has to outlive it.
@@ -120,10 +117,12 @@ func execFFmpeg(ctx context.Context, src string, args []string, spec EncodeSpec,
 	defer runtime.UnlockOSThread()
 	dieWithParent(cmd)
 
-	stderr, err := cmd.StderrPipe()
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return &OSError{FilePath: src, Err: err}
 	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return &OSError{FilePath: src, Err: err}
 	}
@@ -132,57 +131,16 @@ func execFFmpeg(ctx context.Context, src string, args []string, spec EncodeSpec,
 	if spec.Attach != nil {
 		detach = spec.Attach(ctx, cmd.Process)
 	}
-
-	var stderrBuf strings.Builder
-	sc := bufio.NewScanner(stderr)
-	sc.Split(scanCRLF)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for sc.Scan() {
-		line := sc.Text()
-		stderrBuf.WriteString(line)
-		stderrBuf.WriteByte('\n')
-
-		if onProgress != nil {
-			if cur, ok := parseTime(line); ok {
-				ev := ProgressEvent{FilePath: src, Current: cur, Total: total}
-				if total > 0 {
-					ev.Percent = float64(cur) / float64(total)
-					if ev.Percent > 1 {
-						ev.Percent = 1
-					}
-				}
-				if speed, ok := parseSpeed(line); ok {
-					ev.Speed = speed
-					if total > cur && speed > 0 {
-						ev.ETA = time.Duration(float64(total-cur) / speed)
-					}
-				}
-				onProgress(ev)
-			}
-		}
-	}
-
-	scanErr := sc.Err()
-	if scanErr != nil {
-		// sc.Scan() gave up early (e.g. a still-oversized token). Drain
-		// whatever ffmpeg has left to write so it never blocks on a full
-		// stderr pipe before we reap it below.
-		_, _ = io.Copy(io.Discard, stderr)
-	}
-
+	readProgress(stdout, src, total, onProgress)
 	detach()
 	waitErr := cmd.Wait()
-
-	if scanErr != nil {
-		return &OSError{FilePath: src, Err: fmt.Errorf("reading ffmpeg stderr: %w", scanErr)}
-	}
 
 	if waitErr != nil {
 		if exitErr, ok := waitErr.(*exec.ExitError); ok {
 			return &ExecError{
 				FilePath: src,
 				ExitCode: exitErr.ExitCode(),
-				Stderr:   stderrBuf.String(),
+				Stderr:   stderr.String(),
 			}
 		}
 		return &OSError{FilePath: src, Err: waitErr}
@@ -190,24 +148,32 @@ func execFFmpeg(ctx context.Context, src string, args []string, spec EncodeSpec,
 	return nil
 }
 
-// scanCRLF is bufio.ScanLines adapted to split on a bare '\r' as well as
-// '\n': ffmpeg rewrites its progress line in place using '\r' with no
-// trailing '\n', so the default split never terminates a token and it grows
-// until it exceeds bufio's max token size, at which point Scan stops
-// silently and the caller stops draining stderr — deadlocking ffmpeg on a
-// full pipe. Splitting on either byte turns each progress update into its
-// own small token.
-func scanCRLF(data []byte, atEOF bool) (advance int, token []byte, err error) {
-	if atEOF && len(data) == 0 {
-		return 0, nil, nil
+// readProgress turns ffmpeg's -progress output into events until it ends. Each
+// report is a block of key=value lines closed by a "progress" line; values are
+// "N/A" until the first frame is written.
+func readProgress(r io.Reader, src string, total time.Duration, onProgress func(ProgressEvent)) {
+	report := map[string]string{}
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		k, v, _ := strings.Cut(sc.Text(), "=")
+		report[k] = strings.TrimSpace(v)
+		if k != "progress" || onProgress == nil {
+			continue
+		}
+		us, err := strconv.ParseInt(report["out_time_us"], 10, 64)
+		if err != nil || us < 0 {
+			continue
+		}
+		ev := ProgressEvent{FilePath: src, Current: time.Duration(us) * time.Microsecond, Total: total}
+		ev.Speed, _ = strconv.ParseFloat(strings.TrimSuffix(report["speed"], "x"), 64)
+		if total > 0 {
+			ev.Percent = min(1, float64(ev.Current)/float64(total))
+		}
+		if total > ev.Current && ev.Speed > 0 {
+			ev.ETA = time.Duration(float64(total-ev.Current) / ev.Speed)
+		}
+		onProgress(ev)
 	}
-	if i := bytes.IndexAny(data, "\r\n"); i >= 0 {
-		return i + 1, data[0:i], nil
-	}
-	if atEOF {
-		return len(data), data, nil
-	}
-	return 0, nil, nil
 }
 
 func buildArgs(src, dst string, spec EncodeSpec) []string {
@@ -618,34 +584,6 @@ func KnownCodecs() []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func parseTime(line string) (time.Duration, bool) {
-	m := timeRe.FindStringSubmatch(line)
-	if m == nil {
-		return 0, false
-	}
-	h, _ := strconv.Atoi(m[1])
-	min, _ := strconv.Atoi(m[2])
-	s, _ := strconv.Atoi(m[3])
-	cs, _ := strconv.Atoi(m[4])
-	d := time.Duration(h)*time.Hour +
-		time.Duration(min)*time.Minute +
-		time.Duration(s)*time.Second +
-		time.Duration(cs)*10*time.Millisecond
-	return d, true
-}
-
-func parseSpeed(line string) (float64, bool) {
-	m := speedRe.FindStringSubmatch(line)
-	if m == nil {
-		return 0, false
-	}
-	speed, err := strconv.ParseFloat(m[1], 64)
-	if err != nil {
-		return 0, false
-	}
-	return speed, true
 }
 
 // ProbeVideoCodec returns the codec_name of the first video stream (e.g.

@@ -235,7 +235,7 @@ Navigate with `↑`/`↓` or `j`/`k`. The selected file is highlighted.
 ### Active Workers
 
 Shows a live progress bar for each file currently being transcoded. Progress
-is derived from the `time=HH:MM:SS.cs` lines emitted on ffmpeg's stderr,
+comes from ffmpeg's own `-progress` reports,
 compared against the file's total duration from `ffprobe`.
 
 Each row shows:

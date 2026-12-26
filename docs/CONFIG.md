@@ -167,8 +167,8 @@ smelt:
 | CLI flag | `--log-level` |
 | Env var | `SMELT_LOG_LEVEL` |
 
-Controls log verbosity. `debug` emits per-file progress on every ffmpeg stderr
-line; `error` shows only failures.
+Controls log verbosity. `debug` emits per-file progress on every ffmpeg progress
+report; `error` shows only failures.
 
 ```yaml
 smelt:
