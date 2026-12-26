@@ -14,7 +14,10 @@ smelt searches for a config file in this order:
 3. Platform config directory:
    - **Linux** — `$XDG_CONFIG_HOME/smelt/config.yaml` (default `~/.config/smelt/config.yaml`)
    - **macOS** — `~/Library/Application Support/smelt/config.yaml`
-   - **Windows** — `%AppData%\smelt\config.yaml`
+   - **Windows** — `%LocalAppData%\smelt\config.yaml`
+   - then the system-wide XDG directories: `$XDG_CONFIG_DIRS` (default `/etc/xdg/smelt/config.yaml` on Linux, `%ProgramData%` and `%AppData%` on Windows)
+
+   `XDG_CONFIG_HOME` is respected on every platform
 
 If no file is found, built-in defaults apply. No error is raised.
 
