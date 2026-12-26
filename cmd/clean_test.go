@@ -31,9 +31,7 @@ func TestCleanRemovesOnlySmeltChunkDirs(t *testing.T) {
 		}
 	}
 
-	rootCmd.SetArgs([]string{"clean", "--src", root, "--assume-yes"})
-	defer rootCmd.SetArgs(nil)
-	if err := rootCmd.Execute(); err != nil {
+	if err := execute(t, "clean", "--src", root, "--assume-yes"); err != nil {
 		t.Fatal(err)
 	}
 

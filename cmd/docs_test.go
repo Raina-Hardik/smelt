@@ -39,6 +39,7 @@ func TestCLIDocMatchesHelp(t *testing.T) {
 	}
 	rootCmd.InitDefaultHelpCmd()
 	rootCmd.InitDefaultCompletionCmd()
+	rootCmd.InitDefaultVersionFlag()
 	doc := string(raw)
 	heading := regexp.MustCompile("(?m)^## `smelt( [a-z -]+)?`$")
 	documented := map[string]bool{}
