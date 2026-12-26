@@ -30,6 +30,7 @@ const (
 
 	period         = time.Second
 	sampleInterval = 2 * time.Second
+	maxMisses      = 5 // failed samples in a row before the encode is stopped
 )
 
 // ErrNoSensor means the limit cannot be enforced on this machine.
@@ -50,20 +51,21 @@ func ParseLimit(s string) (int, error) {
 	return n, nil
 }
 
-// reading is the hottest relevant sensor and the lowest critical point.
-type reading struct{ temp, critical float64 }
+// reading combines the relevant sensors. headroom is the smallest distance of
+// any sensor to its own critical point, which need not be the hottest one.
+type reading struct{ temp, critical, headroom float64 }
 
 // Governor decides how much of the time encodes may run. One is shared by every
 // encode in a process, so parallel files respond to the same temperature.
 type Governor struct {
-	limit    float64
-	critical float64
-	read     func(context.Context) (reading, error)
+	limit float64
+	read  func(context.Context) (reading, error)
 
 	mu      sync.Mutex
 	load    float64
 	last    float64
 	sampled time.Time
+	misses  int
 }
 
 // New returns a Governor for limit (Auto or degrees). nvidia also watches the
@@ -80,7 +82,7 @@ func newGovernor(ctx context.Context, limit int, read func(context.Context) (rea
 	if err != nil {
 		return nil, err
 	}
-	g := &Governor{limit: float64(limit), critical: r.critical, read: read, load: startLoad, last: r.temp}
+	g := &Governor{limit: float64(limit), read: read, load: startLoad, last: r.temp}
 	if limit == Auto {
 		g.limit = min(autoCeiling, r.critical-autoHeadroom)
 	}
@@ -91,31 +93,36 @@ func newGovernor(ctx context.Context, limit int, read func(context.Context) (rea
 func (g *Governor) Limit() int { return int(g.limit) }
 
 // next returns the share of time to run (0-1) and the latest temperature,
-// reading the sensors when the previous sample is old enough.
-func (g *Governor) next(ctx context.Context, now time.Time) (load, temp float64) {
+// reading the sensors when the previous sample is old enough. It fails once the
+// temperature has been unknown for several samples.
+func (g *Governor) next(ctx context.Context, now time.Time) (load, temp float64, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if now.Sub(g.sampled) < sampleInterval {
-		return g.load, g.last
+		return g.load, g.last, nil
 	}
 	g.sampled = now
 	r, err := g.read(ctx)
 	if err != nil {
-		// Blind: fall back to the gentle starting load rather than full speed.
+		if g.misses++; g.misses >= maxMisses && ctx.Err() == nil {
+			return 0, g.last, fmt.Errorf("--max-temp: lost the temperature sensors: %w", err)
+		}
+		// Blind for a moment: no faster than the gentle starting load.
 		g.load = min(g.load, startLoad)
-		return g.load, g.last
+		return g.load, g.last, nil
 	}
+	g.misses = 0
 	g.last = r.temp
-	g.load = nextLoad(g.load, r.temp, g.limit, g.critical)
-	return g.load, g.last
+	g.load = nextLoad(g.load, r.temp, g.limit, r.headroom)
+	return g.load, g.last, nil
 }
 
 // nextLoad is the control step: climb slowly, retreat quickly, and stop
 // altogether close to the point where the hardware protects itself.
-func nextLoad(load, temp, limit, critical float64) float64 {
+func nextLoad(load, temp, limit, headroom float64) float64 {
 	over := temp - limit
 	switch {
-	case temp >= critical-5:
+	case headroom <= 5:
 		return 0
 	case over >= 8:
 		return minLoad
@@ -134,6 +141,7 @@ type Session struct {
 	mu            sync.Mutex
 	peak          float64
 	ran, measured time.Duration
+	err           error
 }
 
 // Session starts tracking one file.
@@ -149,14 +157,26 @@ func (s *Session) Stats() (peak int, load float64) {
 	return int(s.peak), s.ran.Seconds() / s.measured.Seconds()
 }
 
-// Attach paces p until the returned stop function is called. stop always leaves
-// p running, so it can be waited for.
+// Err is set when an encode was stopped because its temperature was unknown.
+func (s *Session) Err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.err
+}
+
+// Attach paces p until the returned stop function is called. stop never leaves
+// p suspended, so it can be waited for. p is killed if the sensors are lost.
 func (s *Session) Attach(ctx context.Context, p *os.Process) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		s.pace(ctx, func() error { return suspend(p) }, func() error { return resume(p) })
+		if err := s.pace(ctx, func() error { return suspend(p) }, func() error { return resume(p) }); err != nil {
+			s.mu.Lock()
+			s.err = err
+			s.mu.Unlock()
+			_ = p.Kill()
+		}
 	}()
 	return func() {
 		cancel()
@@ -164,32 +184,38 @@ func (s *Session) Attach(ctx context.Context, p *os.Process) (stop func()) {
 	}
 }
 
-func (s *Session) pace(ctx context.Context, suspend, resume func() error) {
+func (s *Session) pace(ctx context.Context, suspend, resume func() error) error {
 	for ctx.Err() == nil {
-		load, temp := s.g.next(ctx, time.Now())
-		run := time.Duration(load * float64(period))
-		s.note(temp, run)
-		if !sleep(ctx, run) {
-			return
+		began := time.Now()
+		load, temp, err := s.g.next(ctx, began)
+		if err != nil {
+			return err
+		}
+		// Reading the sensors took part of the running time.
+		run := max(time.Duration(load*float64(period)), time.Since(began))
+		s.note(temp, min(run, period))
+		if !sleep(ctx, run-time.Since(began)) {
+			return nil
 		}
 		if run >= period {
 			continue
 		}
 		if suspend() != nil {
-			return // the process is gone
+			return nil // the process is gone
 		}
 		ok := sleep(ctx, period-run)
 		// A load of 0 keeps it suspended until the hardware has cooled.
-		for ok && load == 0 {
-			if load, temp = s.g.next(ctx, time.Now()); load == 0 {
+		for ok && load == 0 && err == nil {
+			if load, temp, err = s.g.next(ctx, time.Now()); load == 0 && err == nil {
 				s.note(temp, 0)
 				ok = sleep(ctx, period)
 			}
 		}
-		if resume() != nil || !ok {
-			return
+		if resumeErr := resume(); err != nil || resumeErr != nil || !ok {
+			return err
 		}
 	}
+	return nil
 }
 
 func (s *Session) note(temp float64, ran time.Duration) {

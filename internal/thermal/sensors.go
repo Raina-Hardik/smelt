@@ -15,43 +15,30 @@ import (
 // batteries, chassis) say nothing about the encode.
 var chips = []string{"coretemp", "k10temp", "zenpower", "amdgpu", "i915", "xe", "nouveau", "cpu_thermal"}
 
+type sensor struct {
+	input    string
+	critical float64
+}
+
 // newReader finds the sensors under root (/sys) once and returns a function
-// that reads the hottest of them.
+// that combines them. The same chip may be listed twice, which is harmless.
 func newReader(root string, nvidia bool) func(context.Context) (reading, error) {
-	var inputs []string
-	names, _ := filepath.Glob(filepath.Join(root, "class/hwmon/hwmon*/name"))
-	for _, n := range names {
-		b, err := os.ReadFile(n)
-		if err == nil && slices.Contains(chips, strings.TrimSpace(string(b))) {
-			found, _ := filepath.Glob(filepath.Join(filepath.Dir(n), "temp*_input"))
-			inputs = append(inputs, found...)
-		}
-	}
-	if len(inputs) == 0 {
-		types, _ := filepath.Glob(filepath.Join(root, "class/thermal/thermal_zone*/type"))
-		for _, t := range types {
-			b, err := os.ReadFile(t)
-			kind := strings.ToLower(string(b))
-			if err == nil && (strings.Contains(kind, "pkg") || strings.Contains(kind, "cpu") || strings.Contains(kind, "gpu") || strings.Contains(kind, "soc")) {
-				inputs = append(inputs, filepath.Join(filepath.Dir(t), "temp"))
-			}
-		}
-	}
+	sensors := append(hwmonSensors(root), zoneSensors(root)...)
 
 	return func(ctx context.Context) (reading, error) {
-		r := reading{critical: defaultCritical}
-		for _, in := range inputs {
-			t, ok := readMilli(in)
-			if !ok {
-				continue
-			}
-			r.temp = max(r.temp, t)
-			if c, ok := readMilli(strings.TrimSuffix(in, "_input") + "_crit"); ok && c >= 60 {
-				r.critical = min(r.critical, c)
+		r := reading{critical: defaultCritical, headroom: defaultCritical}
+		add := func(temp, critical float64) {
+			r.temp = max(r.temp, temp)
+			r.critical = min(r.critical, critical)
+			r.headroom = min(r.headroom, critical-temp)
+		}
+		for _, s := range sensors {
+			if t, ok := readMilli(s.input); ok {
+				add(t, s.critical)
 			}
 		}
-		if nvidia {
-			r.temp = max(r.temp, nvidiaTemp(ctx))
+		if t := nvidiaTemp(ctx, nvidia); t > 0 {
+			add(t, defaultCritical)
 		}
 		if r.temp == 0 {
 			return reading{}, ErrNoSensor
@@ -60,22 +47,69 @@ func newReader(root string, nvidia bool) func(context.Context) (reading, error) 
 	}
 }
 
+func hwmonSensors(root string) (found []sensor) {
+	names, _ := filepath.Glob(filepath.Join(root, "class/hwmon/hwmon*/name"))
+	for _, n := range names {
+		if !slices.Contains(chips, readText(n)) {
+			continue
+		}
+		inputs, _ := filepath.Glob(filepath.Join(filepath.Dir(n), "temp*_input"))
+		for _, in := range inputs {
+			found = append(found, sensor{in, criticalFrom(strings.TrimSuffix(in, "_input") + "_crit")})
+		}
+	}
+	return found
+}
+
+func zoneSensors(root string) (found []sensor) {
+	types, _ := filepath.Glob(filepath.Join(root, "class/thermal/thermal_zone*/type"))
+	for _, t := range types {
+		kind := strings.ToLower(readText(t))
+		if !slices.ContainsFunc([]string{"pkg", "cpu", "gpu", "soc"}, func(k string) bool { return strings.Contains(kind, k) }) {
+			continue
+		}
+		dir, critical := filepath.Dir(t), float64(defaultCritical)
+		trips, _ := filepath.Glob(filepath.Join(dir, "trip_point_*_type"))
+		for _, trip := range trips {
+			if readText(trip) == "critical" {
+				critical = min(critical, criticalFrom(strings.TrimSuffix(trip, "_type")+"_temp"))
+			}
+		}
+		found = append(found, sensor{filepath.Join(dir, "temp"), critical})
+	}
+	return found
+}
+
+// criticalFrom reads a critical temperature, or assumes one when the file is
+// missing or implausible.
+func criticalFrom(path string) float64 {
+	if c, ok := readMilli(path); ok && c >= 60 {
+		return c
+	}
+	return defaultCritical
+}
+
+func readText(path string) string {
+	b, _ := os.ReadFile(path)
+	return strings.TrimSpace(string(b))
+}
+
 // readMilli reads a sysfs value in thousandths of a degree, ignoring the
 // placeholders some drivers report for a missing sensor.
 func readMilli(path string) (float64, bool) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return 0, false
-	}
-	n, err := strconv.ParseFloat(strings.TrimSpace(string(b)), 64)
+	n, err := strconv.ParseFloat(readText(path), 64)
 	if c := n / 1000; err == nil && c > 0 && c < 150 {
 		return c, true
 	}
 	return 0, false
 }
 
-// nvidiaTemp is the hottest NVIDIA GPU, or 0 when it cannot be read.
-func nvidiaTemp(ctx context.Context) float64 {
+// nvidiaTemp is the hottest NVIDIA GPU, or 0 when it is not wanted or cannot be
+// read.
+func nvidiaTemp(ctx context.Context, wanted bool) float64 {
+	if !wanted {
+		return 0
+	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits").Output()

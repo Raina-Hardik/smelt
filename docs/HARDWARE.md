@@ -22,7 +22,8 @@ each file, the log shows the hottest temperature and the average load.
 smelt slows ffmpeg down by pausing it for part of every second. It reads the
 sensors for the processor, for AMD and Intel graphics, and for NVIDIA graphics
 through `nvidia-smi`. If it can't read any, it reports an error instead of
-running without a limit. Heat from other programs counts too, so smelt can slow
+running without a limit, and it stops the file if it loses them for about 10
+seconds. Heat from other programs counts too, so smelt can slow
 down because something else is busy, but never below 10% load unless the chip is
 close to critical.
 
@@ -60,8 +61,7 @@ process with a cool-down gap between them, and the pieces are joined with
 audio and subtitles taken from the original. It needs roughly the output's
 size in extra free space beside it while a file is in flight.
 
-`--max-temp` does nothing on macOS and Windows, and it watches temperature
-only. Everything past `--max-temp`, `--hwdecode`, `--decode-threads`,
+`--max-temp` watches temperature only, and on macOS and Windows it is an error. Everything past `--max-temp`, `--hwdecode`, `--decode-threads`,
 `--workers` and `--chunk-duration` is OS-level throttling, and which tool that means
 depends on what you're running:
 

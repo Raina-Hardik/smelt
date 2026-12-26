@@ -26,7 +26,7 @@ func TestParseLimit(t *testing.T) {
 }
 
 func fixed(temp, critical float64) func(context.Context) (reading, error) {
-	return func(context.Context) (reading, error) { return reading{temp, critical}, nil }
+	return func(context.Context) (reading, error) { return reading{temp, critical, critical - temp}, nil }
 }
 
 func TestAutoLimitStaysBelowCritical(t *testing.T) {
@@ -47,7 +47,7 @@ func TestLoadSettlesAtTheLimit(t *testing.T) {
 			load, temp, peak, sum := startLoad, ambient, 0.0, 0.0
 			for i := range 900 { // 30 minutes
 				temp += (ambient + rise*load - temp) * (1 - math.Exp(-2/lag))
-				load = nextLoad(load, temp, limit, 100)
+				load = nextLoad(load, temp, limit, 100-temp)
 				peak = max(peak, temp)
 				if i >= 600 {
 					sum += temp
@@ -64,19 +64,19 @@ func TestLoadSettlesAtTheLimit(t *testing.T) {
 }
 
 func TestNextLoad(t *testing.T) {
-	if got := nextLoad(0.5, 40, 75, 100); got != 0.55 {
+	if got := nextLoad(0.5, 40, 75, 60); got != 0.55 {
 		t.Errorf("cool: %v, want a small step up", got)
 	}
-	if got := nextLoad(1, 40, 75, 100); got != 1 {
+	if got := nextLoad(1, 40, 75, 60); got != 1 {
 		t.Errorf("already full: %v", got)
 	}
-	if got := nextLoad(0.5, 84, 75, 100); got != minLoad {
+	if got := nextLoad(0.5, 84, 75, 16); got != minLoad {
 		t.Errorf("far over: %v, want the minimum", got)
 	}
-	if got := nextLoad(0.5, 95, 75, 100); got != 0 {
+	if got := nextLoad(0.5, 95, 75, 5); got != 0 {
 		t.Errorf("near critical: %v, want stopped", got)
 	}
-	if got := nextLoad(0, 60, 75, 100); got < minLoad {
+	if got := nextLoad(0, 60, 75, 40); got < minLoad {
 		t.Errorf("cooled down: %v, want running again", got)
 	}
 }
@@ -85,7 +85,10 @@ func TestSessionSuspendsAndAlwaysResumes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var temp atomic.Int64
 		temp.Store(40)
-		g, err := newGovernor(t.Context(), 75, func(context.Context) (reading, error) { return reading{float64(temp.Load()), 100}, nil })
+		g, err := newGovernor(t.Context(), 75, func(context.Context) (reading, error) {
+			t := float64(temp.Load())
+			return reading{t, 100, 100 - t}, nil
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +100,7 @@ func TestSessionSuspendsAndAlwaysResumes(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			s.pace(ctx,
+			_ = s.pace(ctx,
 				func() error { stopped, at = true, time.Now(); return nil },
 				func() error { stopped = false; stoppedFor += time.Since(at); return nil })
 		}()
@@ -127,16 +130,39 @@ func TestSessionSuspendsAndAlwaysResumes(t *testing.T) {
 	})
 }
 
-func TestSensorFailureFallsBackToAGentleLoad(t *testing.T) {
-	g, err := newGovernor(t.Context(), 75, fixed(40, 100))
-	if err != nil {
-		t.Fatal(err)
-	}
-	g.load = 1
-	g.read = func(context.Context) (reading, error) { return reading{}, ErrNoSensor }
-	if load, _ := g.next(t.Context(), time.Now()); load != startLoad {
-		t.Errorf("load = %v, want %v", load, startLoad)
-	}
+func TestLosingTheSensorsStopsTheEncode(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var lost atomic.Bool
+		g, err := newGovernor(t.Context(), 75, func(context.Context) (reading, error) {
+			if lost.Load() {
+				return reading{}, ErrNoSensor
+			}
+			return reading{40, 100, 60}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		nop := func() error { return nil }
+		go func() { done <- g.Session().pace(t.Context(), nop, nop) }()
+
+		time.Sleep(time.Minute)
+		lost.Store(true)
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		if load, _, _ := g.next(t.Context(), time.Now()); load > startLoad {
+			t.Errorf("load = %v while blind", load)
+		}
+		lost.Store(false)
+		time.Sleep(time.Minute)
+		if len(done) != 0 {
+			t.Fatal("a short gap stopped the encode")
+		}
+		lost.Store(true)
+		if err := <-done; !errors.Is(err, ErrNoSensor) {
+			t.Errorf("err = %v", err)
+		}
+	})
 }
 
 func TestReader(t *testing.T) {
@@ -157,7 +183,7 @@ func TestReader(t *testing.T) {
 
 	write("class/thermal/thermal_zone0/type", "x86_pkg_temp")
 	write("class/thermal/thermal_zone0/temp", "61000")
-	if r, err := newReader(root, false)(t.Context()); err != nil || r != (reading{61, 100}) {
+	if r, err := newReader(root, false)(t.Context()); err != nil || r != (reading{61, 100, 39}) {
 		t.Errorf("thermal zone: %v, %v", r, err)
 	}
 
@@ -168,7 +194,22 @@ func TestReader(t *testing.T) {
 	write("class/hwmon/hwmon1/temp1_crit", "95000")
 	write("class/hwmon/hwmon1/temp2_input", "72000")
 	write("class/hwmon/hwmon1/temp3_input", "-274000")
-	if r, err := newReader(root, false)(t.Context()); err != nil || r != (reading{72, 95}) {
+	if r, err := newReader(root, false)(t.Context()); err != nil || r != (reading{72, 95, 25}) {
 		t.Errorf("hwmon: %v, %v; the drive must not count", r, err)
+	}
+
+	// A GPU chip must not hide a CPU that only has a thermal zone, and each
+	// sensor counts against its own critical point.
+	root = t.TempDir()
+	write("class/hwmon/hwmon0/name", "amdgpu")
+	write("class/hwmon/hwmon0/temp1_input", "86000")
+	write("class/thermal/thermal_zone0/type", "x86_pkg_temp")
+	write("class/thermal/thermal_zone0/temp", "40000")
+	write("class/thermal/thermal_zone0/trip_point_0_type", "passive")
+	write("class/thermal/thermal_zone0/trip_point_0_temp", "70000")
+	write("class/thermal/thermal_zone0/trip_point_1_type", "critical")
+	write("class/thermal/thermal_zone0/trip_point_1_temp", "90000")
+	if r, err := newReader(root, false)(t.Context()); err != nil || r != (reading{86, 90, 14}) {
+		t.Errorf("both kinds: %v, %v", r, err)
 	}
 }

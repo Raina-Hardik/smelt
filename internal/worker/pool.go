@@ -47,9 +47,8 @@ type Pool struct {
 	encoder     string // resolved once per run via resolveEncoder
 	backend     string
 
-	heatOnce sync.Once // builds heat on the first encode
-	heat     *thermal.Governor
-	heatErr  error
+	heatMu sync.Mutex
+	heat   *thermal.Governor // built by the first encode that needs it
 
 	tenBitWarn       sync.Once // once-per-run WARN when main10 encode is unavailable
 	chunkArgsWarn    sync.Once // once-per-run WARN when --ffmpeg-arg values make chunking unsafe
@@ -371,8 +370,10 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 	if err != nil {
 		return err
 	}
+	heatLost := func() error { return nil }
 	if heat != nil {
 		session := heat.Session()
+		heatLost = session.Err
 		spec.Attach = session.Attach
 		defer func() {
 			peak, load := session.Stats()
@@ -383,6 +384,10 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 
 	start := time.Now()
 	err = ffmpegRun(ctx, f.Path, tmp, spec, onProgress)
+	if lost := heatLost(); lost != nil {
+		p.record(ctx, f, dst, spec, time.Since(start), lost)
+		return lost
+	}
 	if err != nil && spec.DecodeBackend != "" && ctx.Err() == nil {
 		// Retry exactly once with software decode. No stderr classification —
 		// one wasted attempt on a genuine encode failure is an acceptable cost
@@ -396,7 +401,9 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 				log.Info().Msg("hint: consumer GeForce caps concurrent NVDEC/NVENC sessions; if retries recur at scale, lower --workers")
 			}
 			spec.DecodeBackend = ""
-			err = ffmpegRun(ctx, f.Path, tmp, spec, onProgress)
+			if err = ffmpegRun(ctx, f.Path, tmp, spec, onProgress); err != nil && heatLost() != nil {
+				err = heatLost()
+			}
 		}
 	}
 	if err != nil {
@@ -620,12 +627,14 @@ func (p *Pool) governor(ctx context.Context) (*thermal.Governor, error) {
 	if err != nil || limit == thermal.Off {
 		return nil, err
 	}
-	p.heatOnce.Do(func() {
-		if p.heat, p.heatErr = thermal.New(ctx, limit, p.backend == "nvenc"); p.heatErr != nil {
-			p.heatErr = fmt.Errorf("--max-temp: %w", p.heatErr)
+	p.heatMu.Lock()
+	defer p.heatMu.Unlock()
+	if p.heat == nil {
+		if p.heat, err = thermal.New(ctx, limit, p.backend == "nvenc"); err != nil {
+			return nil, fmt.Errorf("--max-temp: %w", err)
 		}
-	})
-	return p.heat, p.heatErr
+	}
+	return p.heat, nil
 }
 
 // decideDecode settles the per-file video pipeline on spec: bit-depth routing
