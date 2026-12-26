@@ -6,8 +6,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,6 +63,11 @@ type EncodeSpec struct {
 	// pause between consecutive segments (0 = none).
 	ChunkDuration time.Duration
 	ChunkCooldown time.Duration
+
+	// Attach, when set, is called with every ffmpeg process that is started for
+	// this file; the function it returns is called once that process has ended
+	// its output, before it is waited for.
+	Attach func(context.Context, *os.Process) (detach func())
 }
 
 // ExecError means ffmpeg ran but exited non-zero.
@@ -100,13 +107,18 @@ func Run(ctx context.Context, src, dst string, spec EncodeSpec, onProgress func(
 		}
 		// Too short to split into two chunks: fall through to one pass.
 	}
-	return execFFmpeg(ctx, src, buildArgs(src, dst, spec), total, onProgress)
+	return execFFmpeg(ctx, src, buildArgs(src, dst, spec), spec, total, onProgress)
 }
 
 // execFFmpeg runs ffmpeg with args, parsing progress against total. src labels
 // progress events and errors.
-func execFFmpeg(ctx context.Context, src string, args []string, total time.Duration, onProgress func(ProgressEvent)) error {
+func execFFmpeg(ctx context.Context, src string, args []string, spec EncodeSpec, total time.Duration, onProgress func(ProgressEvent)) error {
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	// The parent-death signal follows the thread that started the child, so
+	// that thread has to outlive it.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	dieWithParent(cmd)
 
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
@@ -114,6 +126,11 @@ func execFFmpeg(ctx context.Context, src string, args []string, total time.Durat
 	}
 	if err := cmd.Start(); err != nil {
 		return &OSError{FilePath: src, Err: err}
+	}
+
+	detach := func() {}
+	if spec.Attach != nil {
+		detach = spec.Attach(ctx, cmd.Process)
 	}
 
 	var stderrBuf strings.Builder
@@ -153,6 +170,7 @@ func execFFmpeg(ctx context.Context, src string, args []string, total time.Durat
 		_, _ = io.Copy(io.Discard, stderr)
 	}
 
+	detach()
 	waitErr := cmd.Wait()
 
 	if scanErr != nil {

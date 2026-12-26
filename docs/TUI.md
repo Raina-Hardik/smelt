@@ -30,6 +30,7 @@ run.
 │   workers   ‹ 16 ›                                     │
 │   decode    ‹ uncapped ›                               │
 │   decode: hw: nvenc (per-file, may fall back)          │
+│   max temp  ‹ off ›                                     │
 │   audio     ‹ copy ›                                    │
 │   bitrate   ‹ n/a ›                                     │
 │   subs      ‹ copy ›                                    │
@@ -57,6 +58,7 @@ Editable fields, top to bottom:
 | **hwdecode** | `auto` / `off` | `--hwdecode` |
 | **workers** | `1`–`256` | `--workers` |
 | **decode** | `uncapped` or a thread count | `--decode-threads` |
+| **max temp** | `off` / `auto` / `60`–`90` °C | `--max-temp` |
 | **audio** | `copy` / `aac` / `opus` / `mp3` / `ac3` / `flac` | `--audio-codec` |
 | **bitrate** | `n/a` while `audio` is `copy`; otherwise `—` (encoder default) or a preset (`96k`…`320k`) | `--audio-bitrate` |
 | **subs** | `copy` / `drop` | `--subs` |

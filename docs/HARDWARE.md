@@ -1,5 +1,33 @@
 # Running politely on constrained hardware
 
+## Keep it cool with `--max-temp`
+
+```bash
+smelt transcode --src /mnt/media --max-temp auto
+```
+
+This is the setting to try first on a laptop or a small server (Linux only). It
+works with every encoder, hardware or software:
+
+- Encoding starts at 40% load and speeds up while the chip stays below the limit.
+- At the limit it slows down, and keeps adjusting for as long as it runs.
+- Within 5 °C of the hardware's critical temperature it stops until the chip has
+  cooled.
+
+`auto` stays 20 °C below the critical temperature the hardware reports, and never
+goes above 75 °C. Give a number from 50 to 95 to choose the limit yourself.
+Encoding takes longer when the limit is low, but quality is not affected. After
+each file, the log shows the hottest temperature and the average load.
+
+smelt slows ffmpeg down by pausing it for part of every second. It reads the
+sensors for the processor, for AMD and Intel graphics, and for NVIDIA graphics
+through `nvidia-smi`. If it can't read any, it reports an error instead of
+running without a limit. Heat from other programs counts too, so smelt can slow
+down because something else is busy, but never below 10% load unless the chip is
+close to critical.
+
+## The other settings
+
 `--workers` bounds how many *files* run concurrently — it does nothing for a
 single large file, where one ffmpeg process is free to use every core and
 thread it can get. That matters most for a big software-decoded source (e.g.
@@ -32,10 +60,9 @@ process with a cool-down gap between them, and the pieces are joined with
 audio and subtitles taken from the original. It needs roughly the output's
 size in extra free space beside it while a file is in flight.
 
-Beyond that, smelt has no CPU/thermal governor of its own, on any platform —
-`--hwdecode`, `--decode-threads`, `--workers`, and `--chunk-duration` are the
-levers smelt itself gives you;
-everything past that is OS-level throttling, and which tool that means
+`--max-temp` does nothing on macOS and Windows, and it watches temperature
+only. Everything past `--max-temp`, `--hwdecode`, `--decode-threads`,
+`--workers` and `--chunk-duration` is OS-level throttling, and which tool that means
 depends on what you're running:
 
 ```bash

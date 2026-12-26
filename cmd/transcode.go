@@ -251,6 +251,10 @@ func addTranscodeFlags(cmd *cobra.Command) {
 		"chunk-cooldown", 0,
 		"pause between consecutive segments when --chunk-duration is set (e.g. 30s), letting the hardware cool down",
 	)
+	cmd.Flags().String(
+		"max-temp", "off",
+		"keep the CPU and GPU at or below this temperature in °C (50-95): encoding starts gently, speeds up while there is headroom and slows down at the limit; auto picks a limit for this hardware, at most 75. Linux only, and an error where no sensor can be read",
+	)
 	cmd.Flags().Bool(
 		"i-know-this-drops-hdr", false,
 		"required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss",
@@ -290,6 +294,7 @@ func bindTranscodeFlags(cmd *cobra.Command, _ []string) error {
 		{"transcode.decode_threads", "decode-threads"},
 		{"transcode.chunk_duration", "chunk-duration"},
 		{"transcode.chunk_cooldown", "chunk-cooldown"},
+		{"transcode.max_temp", "max-temp"},
 		{"transcode.allow_hdr_loss", "i-know-this-drops-hdr"},
 		{"transcode.dry_run", "dry-run"}, // transcode only; skipped where absent
 	}

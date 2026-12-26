@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
+	"github.com/Raina-Hardik/smelt/internal/thermal"
 	"github.com/spf13/viper"
 )
 
@@ -46,6 +47,8 @@ type Config struct {
 	AllowHDRLoss     bool          // --i-know-this-drops-hdr: required to transcode a detected Dolby Vision source
 	ChunkDuration    time.Duration // --chunk-duration: split sources into time ranges of ~this length (0 = off)
 	ChunkCooldown    time.Duration // --chunk-cooldown: pause between consecutive segments
+
+	MaxTemp string // --max-temp: off|auto|degrees Celsius
 
 	AudioLangs []string // --audio-lang: keep only audio in these languages (empty = all)
 	SubLangs   []string // --sub-lang: keep only subtitles in these languages (empty = all)
@@ -155,6 +158,7 @@ func Load() *Config {
 		AllowHDRLoss:  viper.GetBool("transcode.allow_hdr_loss"),
 		ChunkDuration: viper.GetDuration("transcode.chunk_duration"),
 		ChunkCooldown: viper.GetDuration("transcode.chunk_cooldown"),
+		MaxTemp:       viper.GetString("transcode.max_temp"),
 
 		SubtitleMode: viper.GetString("transcode.subs"),
 		AudioLangs:   getStringSlice("transcode.audio_lang"),
@@ -240,6 +244,9 @@ func (c *Config) Validate() error {
 	}
 	if c.ChunkCooldown < 0 {
 		return fmt.Errorf("--chunk-cooldown %s must be >= 0", c.ChunkCooldown)
+	}
+	if _, err := thermal.ParseLimit(c.MaxTemp); err != nil {
+		return err
 	}
 	if !ffmpeg.IsKnownHWAccel(c.HWAccel) {
 		return fmt.Errorf("unknown --hwaccel %q; valid: auto, none, nvenc, qsv, vaapi, amf, videotoolbox", c.HWAccel)

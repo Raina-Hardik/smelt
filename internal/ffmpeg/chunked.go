@@ -303,7 +303,7 @@ func runChunked(ctx context.Context, src, dst string, spec EncodeSpec, total tim
 	}
 	// Every chunk starts at 0; the join adds the video's original start offset
 	// back so it lands where the source had it relative to the audio.
-	if err := execFFmpeg(ctx, src, joinArgs(list, src, dst, vstart, spec), 0, nil); err != nil {
+	if err := execFFmpeg(ctx, src, joinArgs(list, src, dst, vstart, spec), spec, 0, nil); err != nil {
 		// A join failure is unrelated to decoding; keep it distinct so the
 		// worker's hw-decode retry does not redo every chunk.
 		var ee *ExecError
@@ -322,7 +322,7 @@ func runChunked(ctx context.Context, src, dst string, spec EncodeSpec, total tim
 // source has there. ok=false (with a nil error) means the encode ran but the
 // frame count was wrong.
 func encodeChunk(ctx context.Context, src, out string, c chunkRange, spec EncodeSpec, length time.Duration, progress func(ProgressEvent)) (ok bool, err error) {
-	if err := execFFmpeg(ctx, src, segmentArgs(src, out, c, spec), length, progress); err != nil {
+	if err := execFFmpeg(ctx, src, segmentArgs(src, out, c, spec), spec, length, progress); err != nil {
 		return false, err
 	}
 	if c.expect == 0 {

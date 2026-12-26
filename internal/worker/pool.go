@@ -18,6 +18,7 @@ import (
 	"github.com/Raina-Hardik/smelt/internal/db"
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/Raina-Hardik/smelt/internal/scanner"
+	"github.com/Raina-Hardik/smelt/internal/thermal"
 	"github.com/rs/zerolog/log"
 	"golang.org/x/sync/semaphore"
 )
@@ -45,6 +46,10 @@ type Pool struct {
 	resolveOnce sync.Once
 	encoder     string // resolved once per run via resolveEncoder
 	backend     string
+
+	heatOnce sync.Once // builds heat on the first encode
+	heat     *thermal.Governor
+	heatErr  error
 
 	tenBitWarn       sync.Once // once-per-run WARN when main10 encode is unavailable
 	chunkArgsWarn    sync.Once // once-per-run WARN when --ffmpeg-arg values make chunking unsafe
@@ -362,6 +367,20 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 	}
 	p.checkChunkable(&spec)
 
+	heat, err := p.governor(ctx)
+	if err != nil {
+		return err
+	}
+	if heat != nil {
+		session := heat.Session()
+		spec.Attach = session.Attach
+		defer func() {
+			peak, load := session.Stats()
+			log.Info().Str("file", f.Path).Int("limit_c", heat.Limit()).Int("peak_c", peak).
+				Int("load_pct", int(load*100+0.5)).Msg("temperature")
+		}()
+	}
+
 	start := time.Now()
 	err = ffmpegRun(ctx, f.Path, tmp, spec, onProgress)
 	if err != nil && spec.DecodeBackend != "" && ctx.Err() == nil {
@@ -591,6 +610,22 @@ func (p *Pool) selectTracks(ctx context.Context, path string, spec *ffmpeg.Encod
 		spec.SubTracks, _ = ffmpeg.SelectTracks(tracks.Subs, p.cfg.SubLangs)
 	}
 	return nil
+}
+
+// governor returns the run's temperature governor, or nil when --max-temp is
+// off. A limit that cannot be enforced is an error: running at full speed
+// anyway is what the user asked to prevent.
+func (p *Pool) governor(ctx context.Context) (*thermal.Governor, error) {
+	limit, err := thermal.ParseLimit(p.cfg.MaxTemp)
+	if err != nil || limit == thermal.Off {
+		return nil, err
+	}
+	p.heatOnce.Do(func() {
+		if p.heat, p.heatErr = thermal.New(ctx, limit, p.backend == "nvenc"); p.heatErr != nil {
+			p.heatErr = fmt.Errorf("--max-temp: %w", p.heatErr)
+		}
+	})
+	return p.heat, p.heatErr
 }
 
 // decideDecode settles the per-file video pipeline on spec: bit-depth routing
