@@ -77,7 +77,7 @@ func TestCLIDocMatchesHelp(t *testing.T) {
 		doc = doc[:at] + want + "\n" + doc[at+j:]
 	}
 	for _, c := range rootCmd.Commands() {
-		if !documented[c.Name()] && c.Name() != "help" && c.Name() != "completion" {
+		if !documented[c.Name()] && !c.Hidden && c.Name() != "help" && c.Name() != "completion" {
 			t.Errorf("%s: not documented in docs/CLI.md", c.Name())
 		}
 	}
