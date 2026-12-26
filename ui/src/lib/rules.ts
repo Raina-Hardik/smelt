@@ -132,6 +132,7 @@ export function describeAction(r: Rule): string {
   if (r.do.cmd === "skip") return "skip"
   if (r.do.cmd === "check") return "check for damage"
   const o = parseArgs(r.do.args ?? [])
+  if (o.codec === "copy") return `change tracks only, leaving the video as it is${o.inplace ? ", replacing the original" : ""}`
   const target = o.profile ? `with the ${o.profile} profile` : `to ${({ h265: "H.265", h264: "H.264", av1: "AV1", vp9: "VP9" } as Record<string, string>)[o.codec] ?? (o.codec || "H.265")}`
   return `transcode ${target}${o.inplace ? ", replacing the original" : ""}`
 }

@@ -34,4 +34,5 @@ test("rules read as sentences", () => {
   expect(describeCond({ field: "height", op: "gt", value: "1080" })).toBe("height is over 1080 pixels")
   expect(describeCond({ field: "audio-lang", op: "ne", value: "eng" })).toBe("audio language does not include eng")
   expect(describeAction({ do: { cmd: "transcode", args: ["--codec", "av1", "--inplace"] } })).toBe("transcode to AV1, replacing the original")
+  expect(describeAction({ do: { cmd: "transcode", args: ["--codec", "copy", "--audio-lang", "eng"] } })).toBe("change tracks only, leaving the video as it is")
 })
