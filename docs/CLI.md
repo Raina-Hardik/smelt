@@ -1394,6 +1394,10 @@ on every /api/ route except the health check. Listening beyond loopback needs a
 token. The connection itself is plain HTTP: use a TLS proxy or a VPN on networks
 you don't trust.
 
+Set SMELT_NOTIFY_URL to a webhook address to hear about failed program runs:
+an ntfy topic, a Discord webhook, or any address that accepts a JSON POST. Use
+--notify-on always to hear about successful runs too.
+
 API routes:
   GET    /api/health
   GET    /api/programs
@@ -1419,6 +1423,7 @@ Examples:
   smelt serve
   SMELT_API_TOKEN=$(openssl rand -hex 32) smelt serve --addr 0.0.0.0:7700
   smelt serve --addr 0.0.0.0:7700 --token-file /run/secrets/smelt-token
+  SMELT_NOTIFY_URL=https://ntfy.sh/my-topic smelt serve
   smelt serve --max-files 2
   smelt serve --addr 127.0.0.1:7700 --scripts-dir /var/lib/smelt/scripts
 
@@ -1427,6 +1432,8 @@ Flags:
   -h, --help[=true|false]      help for serve
       --max-files int          files processed at once across all programs; 0 = no limit beyond each program's own workers
       --no-auth[=true|false]   allow listening beyond loopback without a token; only for use behind an authenticating proxy
+      --notify-format string   message format for SMELT_NOTIFY_URL: auto|ntfy|discord|json; auto recognises discord.com and hosts starting with ntfy, and otherwise sends JSON (default "auto")
+      --notify-on string       which program runs to report to SMELT_NOTIFY_URL: failure|always (cancelled runs are never reported) (default "failure")
       --scripts-dir string     directory for rendered program scripts and run logs (default: scripts/ next to the history database)
       --token-file string      read the API token from this file instead of SMELT_API_TOKEN
 
@@ -1445,6 +1452,8 @@ Global Flags:
 |---|---|---|---|
 | `--addr` | string | `127.0.0.1:7700` | Address the server listens on. Listening beyond loopback requires a token (or `--no-auth`). |
 | `--token-file` | string | _(none)_ | Read the API token from this file instead of `SMELT_API_TOKEN`. At least 16 characters. |
+| `--notify-on` | string | `failure` | Which program runs to report to `SMELT_NOTIFY_URL`: `failure` (a run that failed or had failed files) or `always`. Cancelled runs are never reported. |
+| `--notify-format` | string | `auto` | `ntfy`, `discord` or `json`. `auto` recognises `discord.com` and hosts starting with `ntfy`, and otherwise sends JSON with `title`, `message`, `run_id`, `program_id`, `program`, `status`, `ok`, `failed` and `skipped`. Set it for a self-hosted ntfy under another name. |
 | `--no-auth` | bool | `false` | Allow listening beyond loopback without a token. Only for use behind an authenticating proxy. |
 | `--max-files` | int | `0` | Files processed at once across all programs. `0` means each program is limited only by its own `workers`. |
 | `--scripts-dir` | string | _(`scripts/` next to `--db`)_ | Directory where rendered program scripts and their `.log` files are written. |

@@ -25,6 +25,8 @@ services:
       TZ: ${TZ:-UTC}
       # Put SMELT_API_TOKEN=<output of: openssl rand -hex 32> in a .env file.
       SMELT_API_TOKEN: ${SMELT_API_TOKEN:?set SMELT_API_TOKEN in .env (openssl rand -hex 32)}
+      # Optional: an ntfy topic or Discord webhook to hear about failed runs.
+      SMELT_NOTIFY_URL: ${SMELT_NOTIFY_URL:-}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7700/api/health"]

@@ -62,12 +62,12 @@ func requireToken(next http.Handler, token string) http.Handler {
 	})
 }
 
-// withoutToken drops the API token from an environment, so that scripts and
-// the ffmpeg processes they start never see it.
+// withoutToken drops the API token and the webhook address from an
+// environment, so that scripts and the ffmpeg processes they start never see them.
 func withoutToken(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, TokenEnv+"=") {
+		if !strings.HasPrefix(kv, TokenEnv+"=") && !strings.HasPrefix(kv, NotifyEnv+"=") {
 			out = append(out, kv)
 		}
 	}

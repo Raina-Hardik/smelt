@@ -99,6 +99,7 @@ func (s *Server) startProgram(programID string, p workflow.Program) (string, err
 		if ferr := s.db.FailRun(runID, err.Error()); ferr != nil {
 			log.Error().Err(ferr).Str("run_id", runID).Msg("could not close run")
 		}
+		s.notifyRun(runID)
 		return "", err
 	}
 	return runID, nil
@@ -153,6 +154,7 @@ func (s *Server) supervise(runID string, pid int, wait func()) {
 		wait()
 		waitGroupExit(pid, groupExitTimeout)
 		s.settleRun(runID)
+		s.notifyRun(runID)
 		s.procs.Delete(runID)
 		log.Info().Str("run_id", runID).Msg("program run finished")
 	}()
@@ -201,6 +203,7 @@ func (s *Server) recoverRuns() error {
 		if err := s.db.FailRun(r.RunID, "interrupted: the server stopped before the run finished"); err != nil {
 			return err
 		}
+		s.notifyRun(r.RunID)
 	}
 	return nil
 }
