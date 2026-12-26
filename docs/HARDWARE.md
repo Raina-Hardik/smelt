@@ -65,7 +65,7 @@ process with a cool-down gap between them, and the pieces are joined with
 audio and subtitles taken from the original. It needs roughly the output's
 size in extra free space beside it while a file is in flight.
 
-`--max-temp` watches temperature only, and on macOS and Windows it is an error. Everything past `--max-temp`, `--hwdecode`, `--decode-threads`,
+`--max-temp` watches temperature only, and on anything but Linux it is an error. Everything past `--max-temp`, `--hwdecode`, `--decode-threads`,
 `--workers` and `--chunk-duration` is OS-level throttling, and which tool that means
 depends on what you're running:
 

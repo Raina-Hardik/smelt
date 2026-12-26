@@ -3,8 +3,8 @@
 package server
 
 import (
-	"os"
 	"os/exec"
+	"strconv"
 	"time"
 )
 
@@ -12,12 +12,11 @@ import (
 // smelt serve is primarily a Linux/macOS server process.
 func setSysProcAttr(_ *exec.Cmd) {}
 
-// terminate kills the tracked process directly: Windows has no SIGTERM to send
-// to a process group.
+// terminate kills the script and everything it started: Windows has no SIGTERM
+// to send to a process group, and killing only the shell would leave smelt and
+// ffmpeg running. Their partial output is left for 'smelt clean'.
 func terminate(pid int) {
-	if p, err := os.FindProcess(pid); err == nil {
-		_ = p.Kill()
-	}
+	_ = exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid)).Run()
 }
 
 func waitGroupExit(int, time.Duration) {}

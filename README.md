@@ -62,6 +62,21 @@ GOPROXY=https://proxy.golang.org,direct go install github.com/Raina-Hardik/smelt
 
 </details>
 
+### Platforms
+
+- **Linux**, including Alpine: fully supported. This is what smelt is built and
+  run on, and CI runs every test on Ubuntu and on Alpine.
+- **macOS**: supported. CI runs the tests. `--max-temp` is Linux only.
+- **Windows and the BSDs: best effort only.** They build and bug reports are
+  welcome, but they are not a priority and some things work differently:
+  - **Windows:** CI runs the tests. The dashboard's programs and `smelt
+    workflow` scripts need `sh` on your `PATH` (Git for Windows includes one).
+    Cancelling a run stops it at once, so partial files are left for `smelt
+    clean`, and a run can't be picked up again after `smelt serve` restarts.
+    `--max-temp` isn't available.
+  - **FreeBSD, OpenBSD, NetBSD:** no prebuilt binaries and no CI beyond a build
+    check; install with `go install`. `--hwaccel auto` encodes in software.
+
 ## Quick start
 
 ```bash

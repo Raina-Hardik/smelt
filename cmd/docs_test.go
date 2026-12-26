@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -27,7 +28,10 @@ func helpText(t *testing.T, c *cobra.Command) string {
 	if err := c.Help(); err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimSpace(strings.ReplaceAll(b.String(), db.DefaultPath(), "$XDG_DATA_HOME/smelt/history.db"))
+	// pflag quotes string defaults with %q, which doubles a Windows path's backslashes.
+	out := strings.ReplaceAll(b.String(), strconv.Quote(db.DefaultPath()), `"$XDG_DATA_HOME/smelt/history.db"`)
+	out = strings.ReplaceAll(out, db.DefaultPath(), "$XDG_DATA_HOME/smelt/history.db")
+	return strings.TrimSpace(out)
 }
 
 // TestCLIDocMatchesHelp keeps every --help block in docs/CLI.md identical to
@@ -40,7 +44,7 @@ func TestCLIDocMatchesHelp(t *testing.T) {
 	rootCmd.InitDefaultHelpCmd()
 	rootCmd.InitDefaultCompletionCmd()
 	rootCmd.InitDefaultVersionFlag()
-	doc := string(raw)
+	doc := strings.ReplaceAll(string(raw), "\r\n", "\n") // Git for Windows may check out CRLF
 	heading := regexp.MustCompile("(?m)^## `smelt( [a-z -]+)?`$")
 	documented := map[string]bool{}
 	for _, m := range heading.FindAllStringSubmatch(doc, -1) {

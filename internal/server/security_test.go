@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -140,7 +141,8 @@ func TestGuardUsesTheBrowserFetchHeader(t *testing.T) {
 func TestRunRefusesHostileStoredProgram(t *testing.T) {
 	e := newTestEnv(t)
 	marker := filepath.Join(t.TempDir(), "pwned")
-	rules := `[{"when":[],"do":{"cmd":"check","args":["|| true; touch ` + marker + ` ;"]}}]`
+	arg, _ := json.Marshal("|| true; touch " + marker + " ;")
+	rules := `[{"when":[],"do":{"cmd":"check","args":[` + string(arg) + `]}}]`
 	if err := e.db.CreateProgram("legacy", "legacy", "", "/nonexistent", "mkv", rules, 1); err != nil {
 		t.Fatal(err)
 	}

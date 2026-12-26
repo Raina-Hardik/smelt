@@ -39,7 +39,7 @@ smelt/
     │   ├── runner.go        Run(EncodeSpec) — exec wrapper, progress parsing, typed errors
     │   ├── hdr.go           ProbeHDR + hdrArgs — HDR10/HLG colour tags and static metadata carried through re-encodes
     │   ├── accel.go         ResolveEncoder() — functional HW-encoder probe + fallback
-    │   └── accel_{linux,darwin,windows}.go  per-GOOS hwPriority + vaapiDevice
+    │   └── accel_{linux,darwin,windows,other}.go  per-GOOS hwPriority + vaapiDevice
     ├── worker/
     │   ├── pool.go          Pool — sequential dispatch, Run() + RunWithCallbacks() + RunTracked(); DB recording
     │   └── gate.go          pausable dispatch gate (TogglePause/Paused)
