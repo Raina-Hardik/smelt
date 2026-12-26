@@ -56,10 +56,7 @@ func TestMatchConditionsIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ok, err := evalMatch(fresh, attrs, "mkv")
-		if ok && err == nil {
-			ok, err = evalFileMatch(fresh, path)
-		}
+		ok, err := evalConditions(fresh, attrs, path)
 		if err != nil {
 			t.Fatal(err)
 		}
