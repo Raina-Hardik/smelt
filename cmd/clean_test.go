@@ -46,3 +46,30 @@ func TestCleanRemovesOnlySmeltChunkDirs(t *testing.T) {
 		}
 	}
 }
+
+func TestCleanHonoursAssumeYesFromConfig(t *testing.T) {
+	root := t.TempDir()
+	partial := filepath.Join(root, "a.transcoded.mkv")
+	if err := os.WriteFile(partial, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(cfg, []byte("smelt:\n  assume_yes: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Earlier tests leave -y set on the shared rootCmd; a changed flag would beat the config file.
+	yes := rootCmd.PersistentFlags().Lookup("assume-yes")
+	if err := yes.Value.Set("false"); err != nil {
+		t.Fatal(err)
+	}
+	yes.Changed = false
+	t.Cleanup(func() { cfgFile = "" })
+
+	if err := execute(t, "clean", "--src", root, "--config", cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(partial); !os.IsNotExist(err) {
+		t.Errorf("%s should be removed without a prompt (err=%v)", partial, err)
+	}
+}

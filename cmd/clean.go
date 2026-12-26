@@ -10,6 +10,7 @@ import (
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 const (
@@ -109,8 +110,7 @@ func runClean(cmd *cobra.Command, _ []string) error {
 		return nil
 	}
 
-	assumeYes, _ := cmd.Root().PersistentFlags().GetBool("assume-yes")
-	if !assumeYes {
+	if !viper.GetBool("smelt.assume_yes") {
 		prompt := fmt.Sprintf("Found %d artifact(s) to remove. Proceed? [y/N] ", len(found))
 		if ok, err := promptYesNo(cmd.InOrStdin(), cmd.ErrOrStderr(), prompt); err != nil {
 			return fmt.Errorf("reading confirmation: %w", err)
