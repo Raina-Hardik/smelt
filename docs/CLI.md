@@ -11,7 +11,7 @@ These flags are accepted by every command.
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `-y`, `--assume-yes` | bool | `false` | Skip confirmation prompts (assume yes) for destructive actions such as `--inplace`. |
-| `--config` | string | _(auto-search)_ | Path to config file. Searches `./config.yaml` then the platform config dir (`~/.config/smelt/` on Linux, `~/Library/Application Support/smelt/` on macOS, `%AppData%\smelt\` on Windows) when empty. |
+| `--config` | string | _(auto-search)_ | Path to config file. Searches `./config.yaml`, then `smelt/config.yaml` in the XDG config directories (`~/.config` then `/etc/xdg` on Linux; see [CONFIG.md](CONFIG.md)) when empty. |
 | `--db` | string | _(platform data dir)_ | Path to the SQLite history database. Defaults to `~/.local/share/smelt/history.db` (Linux), `~/Library/Application Support/smelt/history.db` (macOS), or `%LocalAppData%\smelt\history.db` (Windows). Set to `""` to disable. |
 | `--log-format` | string | `auto` | Log output format: `auto` \| `json` \| `pretty`. `auto` selects `pretty` when stderr is a TTY, `json` otherwise. |
 | `--log-level` | string | `info` | Log verbosity: `debug` \| `info` \| `warn` \| `error`. |
@@ -170,7 +170,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -255,7 +255,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -423,7 +423,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -529,7 +529,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -602,7 +602,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -659,7 +659,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -713,7 +713,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -867,7 +867,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -945,7 +945,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -1094,7 +1094,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -1207,7 +1207,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -1271,7 +1271,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -1334,7 +1334,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -1449,7 +1449,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -1578,7 +1578,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -1617,7 +1617,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
@@ -1650,7 +1650,7 @@ Flags:
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
-      --config string             path to config file; searches ./config.yaml then the platform config dir (e.g. ~/.config/smelt/config.yaml on Linux)
+      --config string             path to config file; searches ./config.yaml, then smelt/config.yaml in the XDG config directories (~/.config, then /etc/xdg on Linux)
       --db string                 path to the SQLite history database; set to "" to disable (default "$XDG_DATA_HOME/smelt/history.db")
       --log-format string         log output format: auto|json|pretty (default "auto")
       --log-level string          log level: debug|info|warn|error (default "info")
