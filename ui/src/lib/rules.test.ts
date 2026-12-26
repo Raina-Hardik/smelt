@@ -2,10 +2,10 @@ import { expect, test } from "vitest"
 import { buildArgs, describeAction, describeCond, parseArgs, replacesOriginals, splitFlags } from "./rules"
 
 test("known flags become fields and unknown ones survive untouched", () => {
-  const args = ["--codec", "h265", "--crf=20", "--inplace", "--force", "--ffmpeg-arg", "'-vf scale=1280:-2'", "--audio-lang", "eng,jpn"]
+  const args = ["--codec", "h265", "--crf=20", "--inplace", "--force", "--ffmpeg-arg", "'-vf scale=1280:-2'", "--audio-lang", "eng,jpn", "--max-height=1080", "--only-if-smaller"]
   const o = parseArgs(args)
-  expect(o).toMatchObject({ codec: "h265", crf: "20", inplace: true, audioLang: "eng,jpn", other: "--force --ffmpeg-arg '-vf scale=1280:-2'" })
-  expect(buildArgs(o)).toEqual(["--codec", "h265", "--crf", "20", "--audio-lang", "eng,jpn", "--inplace", "--force", "--ffmpeg-arg", "'-vf scale=1280:-2'"])
+  expect(o).toMatchObject({ codec: "h265", crf: "20", inplace: true, audioLang: "eng,jpn", maxHeight: "1080", onlyIfSmaller: true, other: "--force --ffmpeg-arg '-vf scale=1280:-2'" })
+  expect(buildArgs(o)).toEqual(["--codec", "h265", "--crf", "20", "--audio-lang", "eng,jpn", "--max-height", "1080", "--only-if-smaller", "--inplace", "--force", "--ffmpeg-arg", "'-vf scale=1280:-2'"])
   expect(parseArgs(buildArgs(o))).toEqual(o)
 })
 

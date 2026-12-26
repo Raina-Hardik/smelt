@@ -61,6 +61,8 @@ export interface TranscodeOptions {
   preset: string
   audioLang: string
   subLang: string
+  maxHeight: string
+  onlyIfSmaller: boolean
   inplace: boolean
   other: string
 }
@@ -72,6 +74,7 @@ const VALUE_FLAGS = {
   "--preset": "preset",
   "--audio-lang": "audioLang",
   "--sub-lang": "subLang",
+  "--max-height": "maxHeight",
 } as const
 
 const unquote = (s: string) => (/^'[^']*'$/.test(s) ? s.slice(1, -1) : s)
@@ -84,7 +87,7 @@ export function splitFlags(text: string): string[] {
 
 /** Reads the flags the form has controls for; the rest stay verbatim in `other`. */
 export function parseArgs(args: string[] = []): TranscodeOptions {
-  const o: TranscodeOptions = { profile: "", codec: "", crf: "", preset: "", audioLang: "", subLang: "", inplace: false, other: "" }
+  const o: TranscodeOptions = { profile: "", codec: "", crf: "", preset: "", audioLang: "", subLang: "", maxHeight: "", onlyIfSmaller: false, inplace: false, other: "" }
   // The CLI also accepts several flags in one token ("--codec 'h265'").
   const tokens = args.flatMap(splitFlags)
   const other: string[] = []
@@ -96,6 +99,8 @@ export function parseArgs(args: string[] = []): TranscodeOptions {
     const value = eq > 0 ? token.slice(eq + 1) : tokens[i + 1]
     if (token === "--inplace" || token === "--inplace=true") {
       o.inplace = true
+    } else if (token === "--only-if-smaller" || token === "--only-if-smaller=true") {
+      o.onlyIfSmaller = true
     } else if (key && !o[key] && value && (eq > 0 || !value.startsWith("--"))) {
       o[key] = unquote(value)
       if (eq <= 0) i++
@@ -113,6 +118,7 @@ export function buildArgs(o: TranscodeOptions): string[] {
     const value = o[key].trim()
     if (value) args.push(flag, quote(value))
   }
+  if (o.onlyIfSmaller) args.push("--only-if-smaller")
   if (o.inplace) args.push("--inplace")
   return [...args, ...splitFlags(o.other)]
 }
