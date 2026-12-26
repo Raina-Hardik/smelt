@@ -61,7 +61,7 @@ smelt/
 
 | Package | Owns | Does NOT own |
 |---|---|---|
-| `cmd` | CLI surface, flag/viper wiring, DB open/close | Any transcoding or scanning logic |
+| `cmd` | CLI surface, flag/viper binding, reading settings via viper, DB open/close | Any transcoding or scanning logic |
 | `internal/config` | `Config` struct, viper deserialization | Flag definition, file I/O |
 | `internal/scanner` | Directory walk, extension/permission/mtime collection | ffmpeg, workers, config |
 | `internal/db` | SQLite WAL database, Record insert/query, DefaultPath, runs/jobs/programs tables | Business logic, config |
@@ -113,7 +113,9 @@ CLI flags / config.yaml / env vars
 
 1. **Config** — `config.Load()` reads viper's merged view of flags, env vars,
    and config.yaml into a `*Config` struct. All subsequent stages receive this
-   struct; they never read viper directly.
+   struct; nothing under `internal/` except `internal/config` reads viper.
+   Commands in `cmd/` read their own settings through viper too, so flags,
+   env vars and config.yaml always agree.
 
 2. **Scan** — `scanner.Scan(root, exts)` uses `filepath.WalkDir` to walk the
    source tree. It returns a `[]scanner.MediaFile` slice containing the
