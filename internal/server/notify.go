@@ -140,8 +140,7 @@ func (n *Notifier) send(ctx context.Context, r *db.RunRecord) error {
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
+		if ue, ok := errors.AsType[*url.Error](err); ok {
 			err = ue.Err // the wrapper prints the address
 		}
 		return err

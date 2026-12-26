@@ -1480,8 +1480,9 @@ passed on to the scripts. In addition,
 request bodies must be sent as `application/json` (`415` otherwise); program
 fields are validated (no control characters, actions limited to
 `transcode`/`check`/`skip`, action args limited to plain flag tokens such as
-`--codec h265`; `400` otherwise); a request with a cross-site `Origin`, or —
-when bound to loopback — a non-loopback `Host`, gets `403`.
+`--codec h265`; `400` otherwise); a request from another site that could change
+something, or — when bound to loopback — any request with a non-loopback `Host`,
+gets `403`.
 The tables below summarize `api/openapi.yaml`, the normative contract; when in
 doubt, or for a client-generation target (e.g. the WebUI's TypeScript client),
 read the spec itself — served live at `GET /openapi.yaml` — rather than this

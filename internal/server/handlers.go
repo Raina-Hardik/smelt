@@ -9,11 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/Raina-Hardik/smelt/api"
 	"github.com/Raina-Hardik/smelt/internal/db"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
-	"github.com/google/uuid"
 )
 
 // --- JSON helpers ---
@@ -284,8 +284,7 @@ func (s *Server) RunProgram(w http.ResponseWriter, r *http.Request, id api.Progr
 	}
 
 	runID, err := s.startStored(*rec)
-	var invalid *invalidProgramError
-	if errors.As(err, &invalid) {
+	if _, ok := errors.AsType[*invalidProgramError](err); ok {
 		writeError(w, http.StatusUnprocessableEntity, "stored program failed validation and was not run (recreate it): "+err.Error())
 		return
 	}

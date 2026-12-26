@@ -117,7 +117,7 @@ func nvidiaTemp(ctx context.Context, wanted bool) float64 {
 		return 0
 	}
 	var hottest float64
-	for _, f := range strings.Fields(string(out)) {
+	for f := range strings.FieldsSeq(string(out)) {
 		if t, err := strconv.ParseFloat(f, 64); err == nil {
 			hottest = max(hottest, t)
 		}

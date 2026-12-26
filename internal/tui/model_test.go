@@ -60,7 +60,7 @@ func TestLabel(t *testing.T) {
 
 func TestRenderLogsCapsTail(t *testing.T) {
 	m := newTestModel(t, "/x/a.mkv")
-	for i := 0; i < maxLogLines+5; i++ {
+	for i := range maxLogLines + 5 {
 		m.logs = append(m.logs, string(rune('a'+i)))
 	}
 	out := m.renderLogs()

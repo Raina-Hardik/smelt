@@ -177,11 +177,8 @@ func runMatch(cmd *cobra.Command, args []string) error {
 		"duration-gt", "duration-lt",
 		"depth-eq", "depth-gt", "depth-lt",
 	}
-	for _, f := range probeFlags {
-		if checkFlag(f) {
-			needsProbe = true
-			break
-		}
+	if slices.ContainsFunc(probeFlags, checkFlag) {
+		needsProbe = true
 	}
 
 	var attrs *ffmpeg.FileAttrs

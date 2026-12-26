@@ -1,7 +1,8 @@
 package config
 
 import (
-	"sort"
+	"maps"
+	"slices"
 
 	"github.com/spf13/viper"
 )
@@ -30,8 +31,6 @@ type Profile struct {
 	ExtraArgs    []string // --ffmpeg-arg (repeatable), prepended before CLI --ffmpeg-arg
 }
 
-func crf(n int) *int { return &n }
-
 // builtinProfiles are the profiles baked into the binary, so `--profile web`
 // works with no config file at all. A user-defined profile of the same name in
 // config.yaml overrides the built-in field-by-field (see ResolveProfile).
@@ -43,7 +42,7 @@ var builtinProfiles = map[string]Profile{
 		Name:         "web",
 		Description:  "H.264 MP4 for broad browser/device compatibility (faststart).",
 		Codec:        "h264",
-		CRF:          crf(23),
+		CRF:          new(23),
 		Preset:       "fast",
 		AudioCodec:   "aac",
 		AudioBitrate: "160k",
@@ -54,7 +53,7 @@ var builtinProfiles = map[string]Profile{
 		Name:         "web-hevc",
 		Description:  "H.265 MP4, ~half the size of web; hvc1 tag for Apple/Safari playback.",
 		Codec:        "h265",
-		CRF:          crf(26),
+		CRF:          new(26),
 		Preset:       "medium",
 		AudioCodec:   "aac",
 		AudioBitrate: "160k",
@@ -65,7 +64,7 @@ var builtinProfiles = map[string]Profile{
 		Name:        "archive",
 		Description: "High-quality H.265 for long-term storage; audio kept untouched.",
 		Codec:       "h265",
-		CRF:         crf(18),
+		CRF:         new(18),
 		Preset:      "slow",
 		AudioCodec:  "copy",
 	},
@@ -73,7 +72,7 @@ var builtinProfiles = map[string]Profile{
 		Name:         "av1",
 		Description:  "AV1 for maximum compression; slow encode, smallest files.",
 		Codec:        "av1",
-		CRF:          crf(30),
+		CRF:          new(30),
 		Preset:       "slow",
 		AudioCodec:   "opus",
 		AudioBitrate: "128k",
@@ -82,7 +81,7 @@ var builtinProfiles = map[string]Profile{
 		Name:         "mobile",
 		Description:  "720p H.264 MP4 for phones/tablets; downscales, small files.",
 		Codec:        "h264",
-		CRF:          crf(26),
+		CRF:          new(26),
 		Preset:       "fast",
 		AudioCodec:   "aac",
 		AudioBitrate: "96k",
@@ -124,23 +123,13 @@ func ProfileNames() []string {
 			seen[n] = struct{}{}
 		}
 	}
-	names := make([]string, 0, len(seen))
-	for n := range seen {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // BuiltinProfileNames returns the built-in profile names, sorted. Used by the
 // `smelt profiles` listing to mark which entries ship in the binary.
 func BuiltinProfileNames() []string {
-	names := make([]string, 0, len(builtinProfiles))
-	for n := range builtinProfiles {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
+	return slices.Sorted(maps.Keys(builtinProfiles))
 }
 
 // ResolveProfile returns the effective profile for name: the built-in (if any)
@@ -168,7 +157,7 @@ func ResolveProfile(name string) (Profile, bool) {
 			p.Codec = v
 		}
 		if viper.IsSet(base + ".crf") {
-			p.CRF = crf(viper.GetInt(base + ".crf"))
+			p.CRF = new(viper.GetInt(base + ".crf"))
 		}
 		if v := viper.GetString(base + ".preset"); v != "" {
 			p.Preset = v

@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"sync"
 	"sync/atomic"
 
 	"github.com/Raina-Hardik/smelt/internal/config"
@@ -12,7 +11,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"golang.org/x/sync/semaphore"
+	"golang.org/x/sync/errgroup"
 )
 
 var checkCmd = &cobra.Command{
@@ -87,32 +86,28 @@ func runCheck(cmd *cobra.Command, _ []string) error {
 	}
 	log.Info().Int("files", len(files)).Str("src", src).Msg("probing")
 
-	sem := semaphore.NewWeighted(int64(workers))
-	var wg sync.WaitGroup
+	var g errgroup.Group
+	g.SetLimit(workers)
 	var corrupt atomic.Int64
 
 	for _, f := range files {
-		if err := sem.Acquire(cmd.Context(), 1); err != nil {
-			break // context cancelled
+		if cmd.Context().Err() != nil {
+			break
 		}
-		f := f
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer sem.Release(1)
-
+		g.Go(func() error {
 			info, err := ffmpeg.ProbeHealth(cmd.Context(), f.Path)
 			if err != nil {
 				corrupt.Add(1)
 				log.Error().Err(err).Str("file", f.Path).Msg("corrupt")
-				return
+				return nil
 			}
 			if !info.HasVideo {
 				log.Warn().Str("file", f.Path).Msg("no video stream")
 			}
-		}()
+			return nil
+		})
 	}
-	wg.Wait()
+	_ = g.Wait() // corrupt files are counted, so no function returns an error
 
 	n := int(corrupt.Load())
 	log.Info().Int("files", len(files)).Int("corrupt", n).Msg("check complete")

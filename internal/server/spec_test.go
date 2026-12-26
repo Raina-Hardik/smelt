@@ -3,11 +3,12 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Raina-Hardik/smelt/api"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // specDoc is the minimal shape of openapi.yaml needed to enumerate routes.
@@ -46,13 +47,7 @@ func TestSpecRoutesMatchMux(t *testing.T) {
 		testPath := strings.NewReplacer("{id}", "x").Replace(path)
 		for method := range ops {
 			upper := strings.ToUpper(method)
-			isMethod := false
-			for _, m := range httpMethods {
-				if method == m {
-					isMethod = true
-					break
-				}
-			}
+			isMethod := slices.Contains(httpMethods, method)
 			if !isMethod {
 				continue // e.g. a shared "parameters" key
 			}

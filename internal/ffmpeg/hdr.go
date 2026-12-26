@@ -71,11 +71,11 @@ func ProbeHDR(ctx context.Context, path string) (*HDRInfo, error) {
 
 type hdrFrameJSON struct {
 	Frames []struct {
-		ColorSpace     string                   `json:"color_space"`
-		ColorPrimaries string                   `json:"color_primaries"`
-		ColorTransfer  string                   `json:"color_transfer"`
-		ColorRange     string                   `json:"color_range"`
-		SideData       []map[string]interface{} `json:"side_data_list"`
+		ColorSpace     string           `json:"color_space"`
+		ColorPrimaries string           `json:"color_primaries"`
+		ColorTransfer  string           `json:"color_transfer"`
+		ColorRange     string           `json:"color_range"`
+		SideData       []map[string]any `json:"side_data_list"`
 	} `json:"frames"`
 }
 
@@ -118,7 +118,7 @@ func knownTag(s string) string {
 	return s
 }
 
-func parseMastering(sd map[string]interface{}) *MasteringDisplay {
+func parseMastering(sd map[string]any) *MasteringDisplay {
 	vals := map[string]float64{}
 	for _, k := range []string{
 		"red_x", "red_y", "green_x", "green_y", "blue_x", "blue_y",
@@ -140,7 +140,7 @@ func parseMastering(sd map[string]interface{}) *MasteringDisplay {
 }
 
 // parseRational accepts ffprobe's "num/den" strings (or a plain number).
-func parseRational(v interface{}) (float64, bool) {
+func parseRational(v any) (float64, bool) {
 	switch t := v.(type) {
 	case float64:
 		return t, true
@@ -162,7 +162,7 @@ func parseRational(v interface{}) (float64, bool) {
 	return 0, false
 }
 
-func jsonInt(v interface{}) int {
+func jsonInt(v any) int {
 	if f, ok := parseRational(v); ok {
 		return int(math.Round(f))
 	}

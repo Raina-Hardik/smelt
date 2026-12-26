@@ -5,11 +5,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -233,15 +234,8 @@ func videoEncoder(spec EncodeSpec) string {
 // and omitted for a clean command line — it still applies on every
 // software-decode path.
 func preInputArgs(spec EncodeSpec) []string {
-	if spec.DecodeBackend != "" {
-		switch spec.DecodeBackend {
-		case "vaapi":
-			return []string{"-vaapi_device", vaapiDevice(), "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"}
-		case "qsv":
-			return []string{"-init_hw_device", "qsv=qsv:hw_any", "-hwaccel", "qsv", "-hwaccel_output_format", "qsv"}
-		case "nvenc":
-			return []string{"-hwaccel", "cuda", "-hwaccel_output_format", "cuda"}
-		}
+	if args := hwDecodeArgs(spec.DecodeBackend); args != nil {
+		return args
 	}
 	var args []string
 	if spec.DecodeThreads > 0 {
@@ -384,7 +378,7 @@ func encoderPreset(backend, encoder, preset string) string {
 		case "libx264", "libx265": // native x264-family namespace
 			return preset
 		case "libsvtav1": // wants an integer 0–13
-			if isNumeric(preset) {
+			if _, err := strconv.ParseUint(preset, 10, 8); err == nil {
 				return preset
 			}
 			return svtPreset(preset)
@@ -491,18 +485,6 @@ func DefaultPreset(backend, encoder string) string {
 	return ""
 }
 
-func isNumeric(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
-}
-
 // audioArgs builds the audio-stream flags. The default (copy/"") stream-copies
 // the audio untouched; any other codec re-encodes, optionally at -b:a bitrate.
 func audioArgs(spec EncodeSpec) []string {
@@ -541,12 +523,7 @@ func IsKnownAudioCodec(codec string) bool {
 
 // KnownAudioCodecs returns the recognized audio aliases, sorted.
 func KnownAudioCodecs() []string {
-	out := make([]string, 0, len(audioCodecAliases))
-	for k := range audioCodecAliases {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(audioCodecAliases))
 }
 
 // codecAliases maps user-facing codec names to ffmpeg software encoders.
@@ -578,12 +555,7 @@ func IsKnownCodec(codec string) bool {
 
 // KnownCodecs returns the recognized codec aliases, sorted.
 func KnownCodecs() []string {
-	out := make([]string, 0, len(codecAliases))
-	for k := range codecAliases {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(codecAliases))
 }
 
 // CheckDeps returns an error if ffmpeg or ffprobe are not found on PATH.
@@ -626,7 +598,7 @@ func ProbeHealth(ctx context.Context, path string) (*FileHealth, error) {
 func parseHealth(out string) *FileHealth {
 	info := &FileHealth{}
 	var pendingName string
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if !ok {
 			continue
@@ -771,7 +743,7 @@ func ProbeAttrs(ctx context.Context, path string) (*FileAttrs, error) {
 func parseAttrs(out string) *FileAttrs {
 	a := &FileAttrs{}
 	var lastType, pendingName, pendingProfile string
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
 			continue

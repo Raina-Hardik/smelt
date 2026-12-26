@@ -113,6 +113,28 @@ func TestGuard(t *testing.T) {
 	}
 }
 
+func TestGuardUsesTheBrowserFetchHeader(t *testing.T) {
+	ok := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	for _, c := range []struct {
+		method, site string
+		want         int
+	}{
+		{http.MethodPost, "same-origin", 200},
+		{http.MethodPost, "cross-site", 403},
+		{http.MethodDelete, "same-site", 403},
+		{http.MethodGet, "cross-site", 200}, // reading: the browser withholds the answer
+	} {
+		req := httptest.NewRequest(c.method, "/api/programs", nil)
+		req.Host = "127.0.0.1:7700"
+		req.Header.Set("Sec-Fetch-Site", c.site)
+		w := httptest.NewRecorder()
+		guard(ok, "127.0.0.1:7700").ServeHTTP(w, req)
+		if w.Code != c.want {
+			t.Errorf("%s %s: status = %d, want %d", c.method, c.site, w.Code, c.want)
+		}
+	}
+}
+
 // A program already in the database (stored before validation existed, or
 // written directly) must not be rendered into an executable script.
 func TestRunRefusesHostileStoredProgram(t *testing.T) {
