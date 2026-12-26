@@ -52,7 +52,7 @@ func TestDoTranscodeBlocksDolbyVision(t *testing.T) {
 		allow bool
 	}{{"blocked by default", false}, {"allowed when acknowledged", true}} {
 		t.Run(tc.name, func(t *testing.T) {
-			ran := fakeTools(t, "DOVI configuration record")
+			ran := fakeTools(t, `{"streams":[{"codec_type":"video","side_data_list":[{"side_data_type":"DOVI configuration record"}]}]}`)
 			src := filepath.Join(t.TempDir(), "dv.mkv")
 			if err := os.WriteFile(src, []byte("original"), 0o600); err != nil {
 				t.Fatal(err)
@@ -73,7 +73,7 @@ func TestDoTranscodeBlocksDolbyVision(t *testing.T) {
 }
 
 func TestDoTranscodeSkipsExistingOutput(t *testing.T) {
-	ran := fakeTools(t, "")
+	ran := fakeTools(t, "{}")
 	dir := t.TempDir()
 	src := filepath.Join(dir, "a.mkv")
 	for _, p := range []string{src, filepath.Join(dir, "a.smelt.mkv")} {
@@ -91,7 +91,7 @@ func TestDoTranscodeSkipsExistingOutput(t *testing.T) {
 
 func TestDoTranscodeKeepsHardlinks(t *testing.T) {
 	for _, skip := range []bool{true, false} {
-		ran := fakeTools(t, "h264")
+		ran := fakeTools(t, `{"streams":[{"codec_type":"video","codec_name":"h264"}]}`)
 		dir := t.TempDir()
 		src := filepath.Join(dir, "a.mkv")
 		if err := os.WriteFile(src, []byte("original"), 0o600); err != nil {

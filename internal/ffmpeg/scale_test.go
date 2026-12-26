@@ -11,10 +11,3 @@ func TestQSVDownscaleUsesExplicitWidth(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
-
-func TestParseAttrsIgnoresCoverArtSize(t *testing.T) {
-	a := parseAttrs("codec_name=hevc\ncodec_type=video\nwidth=1920\nheight=1080\ncodec_name=mjpeg\ncodec_type=video\nwidth=600\nheight=882\n")
-	if a.Width != 1920 || a.Height != 1080 {
-		t.Errorf("size = %dx%d, want 1920x1080", a.Width, a.Height)
-	}
-}

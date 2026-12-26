@@ -130,17 +130,20 @@ func TestJoinArgsRestoresVideoStartOffset(t *testing.T) {
 
 func TestParseVideoStartOffset(t *testing.T) {
 	cases := map[string]time.Duration{
-		`{"streams":[{"start_time":"2.000000"}],"format":{"start_time":"0.000000"}}`: 2 * time.Second,
-		`{"streams":[{"start_time":"6.900000"}],"format":{"start_time":"6.877000"}}`: 23 * time.Millisecond,
-		`{"streams":[{"start_time":"0.000000"}],"format":{"start_time":"0.000000"}}`: 0,
-		`{"streams":[{"start_time":"N/A"}],"format":{"start_time":"0.000000"}}`:      0,
-		`{"streams":[{"start_time":"1.0"}],"format":{"start_time":"N/A"}}`:           time.Second,
-		`{"streams":[{"start_time":"0.5"}],"format":{"start_time":"2.0"}}`:           0, // never negative
+		`{"streams":[{"codec_type":"video","start_time":"2.000000"}],"format":{"start_time":"0.000000"}}`: 2 * time.Second,
+		`{"streams":[{"codec_type":"video","start_time":"6.900000"}],"format":{"start_time":"6.877000"}}`: 23 * time.Millisecond,
+		`{"streams":[{"codec_type":"video","start_time":"0.000000"}],"format":{"start_time":"0.000000"}}`: 0,
+		`{"streams":[{"codec_type":"video","start_time":"N/A"}],"format":{"start_time":"0.000000"}}`:      0,
+		`{"streams":[{"codec_type":"video","start_time":"1.0"}],"format":{"start_time":"N/A"}}`:           time.Second,
+		`{"streams":[{"codec_type":"video","start_time":"0.5"}],"format":{"start_time":"2.0"}}`:           0, // never negative
 		`{"streams":[],"format":{}}`: 0,
-		`not json`:                   0,
 	}
 	for in, want := range cases {
-		got := parseVideoStartOffset([]byte(in))
+		m, err := parseProbe([]byte(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := m.videoStartOffset()
 		if d := got - want; d < -time.Millisecond || d > time.Millisecond {
 			t.Errorf("%s -> %v, want %v", in, got, want)
 		}

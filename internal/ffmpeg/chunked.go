@@ -190,9 +190,7 @@ func countVideoPackets(ctx context.Context, path string) (int, error) {
 //
 // done=false with a nil error means the source is too short to chunk and the
 // caller should do a normal single-pass encode.
-func runChunked(ctx context.Context, src, dst string, spec EncodeSpec, total time.Duration, onProgress func(ProgressEvent)) (done bool, err error) {
-	vstart := probeVideoStartOffset(ctx, src)
-
+func runChunked(ctx context.Context, src, dst string, spec EncodeSpec, total, vstart time.Duration, onProgress func(ProgressEvent)) (done bool, err error) {
 	var chunks []chunkRange
 	if pts, perr := probeVideoPTS(ctx, src); perr == nil {
 		chunks = planChunksFromPTS(pts, spec.ChunkDuration, vstart)
@@ -526,42 +524,6 @@ func splitExtraArgs(extra []string) (video, output []string) {
 		video = append(video, a)
 	}
 	return video, output
-}
-
-// probeVideoStartOffset returns where the primary video stream starts relative
-// to the container start (0 when unknown or negative).
-func probeVideoStartOffset(ctx context.Context, path string) time.Duration {
-	out, err := exec.CommandContext(ctx, "ffprobe", "-v", "error",
-		"-select_streams", "v:0",
-		"-show_entries", "stream=start_time:format=start_time",
-		"-of", "json", path).Output()
-	if err != nil {
-		return 0
-	}
-	return parseVideoStartOffset(out)
-}
-
-func parseVideoStartOffset(data []byte) time.Duration {
-	var doc struct {
-		Streams []struct {
-			StartTime string `json:"start_time"`
-		} `json:"streams"`
-		Format struct {
-			StartTime string `json:"start_time"`
-		} `json:"format"`
-	}
-	if json.Unmarshal(data, &doc) != nil || len(doc.Streams) == 0 {
-		return 0
-	}
-	vs, err := strconv.ParseFloat(doc.Streams[0].StartTime, 64)
-	if err != nil {
-		return 0
-	}
-	fs, _ := strconv.ParseFloat(doc.Format.StartTime, 64) // N/A -> 0
-	if d := vs - fs; d > 0 {
-		return time.Duration(d * float64(time.Second))
-	}
-	return 0
 }
 
 // ChunkUnsafeArgs returns the ff args in extra that alter the timeline or

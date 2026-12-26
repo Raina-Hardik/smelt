@@ -21,7 +21,7 @@ func TestNormalizeLang(t *testing.T) {
 }
 
 func TestParseAndSelectTracks(t *testing.T) {
-	tr, err := parseTracks([]byte(`{"streams":[
+	m, err := parseProbe([]byte(`{"streams":[
 		{"codec_type":"video"},
 		{"codec_type":"audio","tags":{"language":"jpn"}},
 		{"codec_type":"audio","tags":{"LANGUAGE":"en"}},
@@ -31,6 +31,7 @@ func TestParseAndSelectTracks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	tr := m.tracks()
 	if !reflect.DeepEqual(tr, &Tracks{Audio: []string{"jpn", "eng", ""}, Subs: []string{"deu", ""}}) {
 		t.Fatalf("tracks = %+v", tr)
 	}
