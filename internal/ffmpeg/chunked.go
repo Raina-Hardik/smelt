@@ -377,6 +377,7 @@ func joinArgs(list, src, dst string, vstart time.Duration, spec EncodeSpec) []st
 	} else {
 		args = append(append(args, trackMaps(1, "s", spec.SubTracks)...), "-c:s", "copy")
 	}
+	args = append(args, attachmentArgs(1, spec)...)
 	args = append(args, containerArgs(spec)...)
 	// Container, metadata and audio arguments belong to the final mux. They
 	// come last, as in a single pass, so they override the defaults above.

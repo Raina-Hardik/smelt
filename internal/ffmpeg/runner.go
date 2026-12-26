@@ -222,7 +222,16 @@ func streamMapArgs(spec EncodeSpec) []string {
 	} else {
 		args = append(append(args, trackMaps(0, "s", spec.SubTracks)...), "-c:s", "copy")
 	}
-	return args
+	return append(args, attachmentArgs(0, spec)...)
+}
+
+// attachmentArgs keeps files embedded in input, which are mostly the fonts that
+// styled subtitles need. Only Matroska outputs can hold them.
+func attachmentArgs(input int, spec EncodeSpec) []string {
+	if !strings.EqualFold(spec.Container, "mkv") || strings.EqualFold(spec.SubtitleMode, "drop") {
+		return nil
+	}
+	return []string{"-map", strconv.Itoa(input) + ":t?", "-c:t", "copy"}
 }
 
 // videoEncoder returns the resolved encoder, or the software encoder for the codec.
