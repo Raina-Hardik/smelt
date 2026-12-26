@@ -53,6 +53,7 @@ const (
 	fHWDecode
 	fWorkers
 	fDecodeThreads
+	fMaxTemp
 	fAudioCodec
 	fAudioBitrate
 	fSubs
@@ -64,6 +65,7 @@ var (
 	codecChoices        = []string{"h264", "h265", "av1", "vp9"}
 	hwaccelChoices      = []string{"auto", "none", "nvenc", "qsv", "vaapi", "amf", "videotoolbox"}
 	hwdecodeChoices     = []string{"auto", "off"}
+	maxTempChoices      = []string{"off", "auto", "60", "65", "70", "75", "80", "85", "90"}
 	audioCodecChoices   = ffmpeg.KnownAudioCodecs()
 	audioBitrateChoices = []string{"", "96k", "128k", "192k", "256k", "320k"}
 	subsChoices         = []string{"copy", "drop"}
@@ -432,6 +434,8 @@ func (m Model) adjust(delta int) (tea.Model, tea.Cmd) {
 		m.cfg.Workers = clamp(m.cfg.Workers+delta, 1, 256)
 	case fDecodeThreads:
 		m.cfg.DecodeThreads = clamp(m.cfg.DecodeThreads+delta, 0, 256)
+	case fMaxTemp:
+		m.cfg.MaxTemp = cycle(maxTempChoices, m.cfg.MaxTemp, delta)
 	case fAudioCodec:
 		m.cfg.AudioCodec = cycle(audioCodecChoices, m.cfg.AudioCodec, delta)
 	case fAudioBitrate:
@@ -751,6 +755,15 @@ func (m Model) preflightView() string {
 		decodeThreads = strconv.Itoa(m.cfg.DecodeThreads)
 	}
 
+	maxTemp, tempSuffix := m.cfg.MaxTemp, ""
+	switch maxTemp {
+	case "", "off":
+		maxTemp = "off"
+	case "auto":
+	default:
+		tempSuffix = " °C"
+	}
+
 	audioBitrate := m.cfg.AudioBitrate
 	switch {
 	case strings.EqualFold(m.cfg.AudioCodec, "copy") || m.cfg.AudioCodec == "":
@@ -787,6 +800,7 @@ func (m Model) preflightView() string {
 	if line := m.resourceProfileLine(); line != "" {
 		b.WriteString(line + "\n")
 	}
+	b.WriteString(edit(fMaxTemp, "max temp", maxTemp, tempSuffix) + "\n")
 	b.WriteString(edit(fAudioCodec, "audio", m.cfg.AudioCodec, "") + "\n")
 	b.WriteString(edit(fAudioBitrate, "bitrate", audioBitrate, "") + "\n")
 	b.WriteString(edit(fSubs, "subs", m.cfg.SubtitleMode, "") + "\n")

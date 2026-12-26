@@ -57,6 +57,7 @@ transcode:
   decode_threads: 0           # int      — cap decoder thread count; 0 = ffmpeg default
   chunk_duration: 0           # duration — split sources into ~this-long segments (e.g. 10m); 0 = off
   chunk_cooldown: 0           # duration — pause between segments (e.g. 30s)
+  max_temp: off               # string   — off | auto | 50-95 °C; slow down to stay below it (Linux)
   allow_hdr_loss: false       # bool     — required to transcode a detected Dolby Vision source
 
 # Profiles: preconfigured flag sets applied with `smelt transcode --profile <name>`.
@@ -744,6 +745,24 @@ transcode:
 Pause between consecutive segments when `chunk_duration` is set, letting the
 hardware cool down. No pause follows the last segment. Has no effect when
 chunking is off.
+
+#### `transcode.max_temp`
+
+| Attribute | Value |
+|---|---|
+| Type | `string` |
+| Default | `off` |
+| CLI flag | `--max-temp` |
+| Env var | `SMELT_MAX_TEMP` |
+
+Keeps the CPU and GPU at or below a temperature: `auto`, or `50` to `95` °C. See
+[Keep it cool with `--max-temp`](HARDWARE.md#keep-it-cool-with---max-temp).
+Linux only; a limit that cannot be enforced is an error.
+
+```yaml
+transcode:
+  max_temp: auto
+```
 
 #### `transcode.ffmpeg_args`
 

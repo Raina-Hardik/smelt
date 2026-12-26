@@ -42,6 +42,9 @@ transcode:
   # software (a hardware-decode failure retries that file once in software).
   # "off" forces software decode. No effect with a software encoder.
   hwdecode: auto
+  # Slow down to stay at or below a temperature: off | auto | 50-95 (Celsius).
+  # "auto" suits most laptops and small servers. Linux only.
+  max_temp: off
 
   # Audio codec: copy | aac | opus | mp3 | ac3 | flac
   # "copy" stream-copies the audio untouched; others re-encode.

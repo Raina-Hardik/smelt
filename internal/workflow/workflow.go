@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Raina-Hardik/smelt/internal/config"
+	"github.com/Raina-Hardik/smelt/internal/thermal"
 )
 
 // Options are the workflow-specific settings (everything else comes from cfg).
@@ -136,6 +137,9 @@ func TranscodeArgs(cfg *config.Config) []string {
 	}
 	if cfg.ChunkCooldown > 0 {
 		args = append(args, flag("--chunk-cooldown", cfg.ChunkCooldown.String()))
+	}
+	if limit, err := thermal.ParseLimit(cfg.MaxTemp); err == nil && limit != thermal.Off {
+		args = append(args, flag("--max-temp", cfg.MaxTemp))
 	}
 	if cfg.AllowHDRLoss {
 		args = append(args, "--i-know-this-drops-hdr")

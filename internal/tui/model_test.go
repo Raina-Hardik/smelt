@@ -355,6 +355,20 @@ func TestAdjustDecodeThreadsClamps(t *testing.T) {
 	}
 }
 
+func TestAdjustMaxTempCycles(t *testing.T) {
+	m := newTestModel(t, "/x/a.mkv")
+	m.field = fMaxTemp
+	m.cfg.MaxTemp = "off"
+	out, _ := m.adjust(+1)
+	m = out.(Model)
+	if m.cfg.MaxTemp != "auto" {
+		t.Errorf("max temp after +1 = %q, want auto", m.cfg.MaxTemp)
+	}
+	if err := m.cfg.Validate(); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestAdjustAudioCodecCycles(t *testing.T) {
 	m := newTestModel(t, "/x/a.mkv")
 	m.field = fAudioCodec

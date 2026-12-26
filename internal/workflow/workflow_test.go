@@ -73,8 +73,9 @@ func TestScriptChunkFlags(t *testing.T) {
 	cfg := baseCfg()
 	cfg.ChunkDuration = 10 * time.Minute
 	cfg.ChunkCooldown = 30 * time.Second
+	cfg.MaxTemp = "auto"
 	s := Script(cfg, Options{})
-	for _, w := range []string{"--chunk-duration '10m0s'", "--chunk-cooldown '30s'"} {
+	for _, w := range []string{"--chunk-duration '10m0s'", "--chunk-cooldown '30s'", "--max-temp 'auto'"} {
 		if !strings.Contains(s, w) {
 			t.Errorf("script missing %q", w)
 		}

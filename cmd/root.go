@@ -117,6 +117,7 @@ var envVarBindings = map[string]string{
 	"transcode.allow_hdr_loss":     "SMELT_ALLOW_HDR_LOSS",
 	"transcode.chunk_duration":     "SMELT_CHUNK_DURATION",
 	"transcode.chunk_cooldown":     "SMELT_CHUNK_COOLDOWN",
+	"transcode.max_temp":           "SMELT_MAX_TEMP",
 }
 
 // bindEnvVars wires envVarBindings into viper so CLI flag > env var >
