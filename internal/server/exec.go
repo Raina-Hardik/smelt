@@ -127,6 +127,7 @@ func (s *Server) triggerRun(runID string, p workflow.Program) error {
 		_ = lf.Close()
 		return fmt.Errorf("start script: %w", err)
 	}
+	trackProcess(cmd)
 
 	if err := s.db.SetRunPID(runID, cmd.Process.Pid); err != nil {
 		log.Warn().Err(err).Str("run_id", runID).Msg("could not record run process")

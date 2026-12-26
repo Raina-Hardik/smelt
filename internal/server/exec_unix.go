@@ -18,6 +18,10 @@ func setSysProcAttr(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 
+// trackProcess is a no-op: the process group set by setSysProcAttr already
+// holds everything the script starts.
+func trackProcess(*exec.Cmd) {}
+
 // terminate sends SIGTERM to the script's process group (set via Setpgid).
 func terminate(pid int) {
 	_ = syscall.Kill(-pid, syscall.SIGTERM)
