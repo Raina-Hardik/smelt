@@ -21,6 +21,20 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
+  test-macos:
+    permissions:
+      contents: read
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test -race ./...
+
   integration:
     permissions:
       contents: read
@@ -38,6 +52,26 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -hide_banner -version | head -1
           ffmpeg -hide_banner -encoders 2>/dev/null | grep -E "libx265|libsvtav1" || true
+      - run: go test -tags integration -count=1 -timeout 8m ./...
+
+  # The Docker image is what gets deployed, so test against its base and its
+  # ffmpeg build, not just Ubuntu's.
+  integration-alpine:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    container: alpine:3.25
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: auto
+      CGO_ENABLED: "0"
+    steps:
+      - name: Install Go and ffmpeg
+        run: |
+          apk add --no-cache go git ffmpeg
+          ffmpeg -hide_banner -version | head -1
+      - uses: actions/checkout@v7
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: go test -tags integration -count=1 -timeout 8m ./...
 
   lint:
@@ -94,7 +128,7 @@ jobs:
 
   release-create:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, lint, integration, vuln, ui]
+    needs: [test, test-macos, lint, integration, integration-alpine, vuln, ui]
     permissions:
       contents: write
     runs-on: ubuntu-latest
