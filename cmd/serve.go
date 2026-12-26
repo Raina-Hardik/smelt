@@ -31,6 +31,10 @@ on every /api/ route except the health check. Listening beyond loopback needs a
 token. The connection itself is plain HTTP: use a TLS proxy or a VPN on networks
 you don't trust.
 
+Set SMELT_NOTIFY_URL to a webhook address to hear about failed program runs:
+an ntfy topic, a Discord webhook, or any address that accepts a JSON POST. Use
+--notify-on always to hear about successful runs too.
+
 API routes:
   GET    /api/health
   GET    /api/programs
@@ -51,6 +55,7 @@ API routes:
 	Example: `  smelt serve
   SMELT_API_TOKEN=$(openssl rand -hex 32) smelt serve --addr 0.0.0.0:7700
   smelt serve --addr 0.0.0.0:7700 --token-file /run/secrets/smelt-token
+  SMELT_NOTIFY_URL=https://ntfy.sh/my-topic smelt serve
   smelt serve --max-files 2
   smelt serve --addr 127.0.0.1:7700 --scripts-dir /var/lib/smelt/scripts`,
 	RunE:         runServe,
@@ -63,6 +68,8 @@ func init() {
 	serveCmd.Flags().Int("max-files", 0, "files processed at once across all programs; 0 = no limit beyond each program's own workers")
 	serveCmd.Flags().String("token-file", "", "read the API token from this file instead of SMELT_API_TOKEN")
 	serveCmd.Flags().Bool("no-auth", false, "allow listening beyond loopback without a token; only for use behind an authenticating proxy")
+	serveCmd.Flags().String("notify-on", "failure", "which program runs to report to SMELT_NOTIFY_URL: failure|always (cancelled runs are never reported)")
+	serveCmd.Flags().String("notify-format", "auto", "message format for SMELT_NOTIFY_URL: auto|ntfy|discord|json; auto recognises discord.com and hosts starting with ntfy, and otherwise sends JSON")
 	rootCmd.AddCommand(serveCmd)
 }
 
@@ -76,6 +83,13 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	}
 	noAuth, _ := cmd.Flags().GetBool("no-auth")
 	if err := server.CheckExposure(addr, token, noAuth); err != nil {
+		return exitErr(2, err)
+	}
+
+	notifyOn, _ := cmd.Flags().GetString("notify-on")
+	notifyFormat, _ := cmd.Flags().GetString("notify-format")
+	notifier, err := server.NewNotifier(os.Getenv(server.NotifyEnv), notifyFormat, notifyOn)
+	if err != nil {
 		return exitErr(2, err)
 	}
 
@@ -106,6 +120,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 
 	srv := server.New(database, scriptsDir, bin, dbPath)
 	srv.Token = token
+	srv.Notifier = notifier
 	srv.MaxFiles, _ = cmd.Flags().GetInt("max-files")
 	if srv.MaxFiles < 0 {
 		return exitErr(2, fmt.Errorf("--max-files must not be negative"))

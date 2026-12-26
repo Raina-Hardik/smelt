@@ -32,6 +32,8 @@ type Server struct {
 	MaxFiles int
 	// Token, when set, is required as a bearer token on every /api/ route.
 	Token string
+	// Notifier, when set, reports finished program runs to a webhook.
+	Notifier *Notifier
 
 	db         *db.DB
 	scriptsDir string
