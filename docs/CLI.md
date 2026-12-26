@@ -964,7 +964,8 @@ specified conditions are true, `1` otherwise. With no flags, always exits `0`.
 Intentionally silent on mismatch — safe to use directly in `if`/`elif` chains
 in generated program scripts.
 
-Conditions are AND-combined. All probe-based conditions (codec, resolution,
+Conditions are AND-combined, including a flag given more than once
+(`--codec-ne hevc --codec-ne av1` matches files that are neither). All probe-based conditions (codec, resolution,
 bitrate, audio, duration) call `ffprobe` once on the file; extension checks are
 pure filesystem and require no probe.
 
@@ -1005,8 +1006,10 @@ Intended for use in generated program scripts:
         fi
     done
 
-Conditions are AND-combined. The command is intentionally silent on
-mismatch so it is safe to use in shell if/elif chains.
+Conditions are AND-combined, and a flag given more than once must hold for
+every value: --codec-ne hevc --codec-ne av1 matches files that are neither.
+The command is intentionally silent on mismatch so it is safe to use in shell
+if/elif chains.
 
 Video conditions:
   --codec-eq CODEC    video codec equals (e.g. h264, hevc, av1, vp9)

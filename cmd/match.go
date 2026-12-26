@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 var matchCmd = &cobra.Command{
@@ -27,8 +29,10 @@ Intended for use in generated program scripts:
         fi
     done
 
-Conditions are AND-combined. The command is intentionally silent on
-mismatch so it is safe to use in shell if/elif chains.
+Conditions are AND-combined, and a flag given more than once must hold for
+every value: --codec-ne hevc --codec-ne av1 matches files that are neither.
+The command is intentionally silent on mismatch so it is safe to use in shell
+if/elif chains.
 
 Video conditions:
   --codec-eq CODEC    video codec equals (e.g. h264, hevc, av1, vp9)
@@ -108,6 +112,51 @@ func registerMatchFlags(cmd *cobra.Command) {
 	cmd.Flags().String("audio-lang-ne", "", "no audio track is tagged with this language")
 	cmd.Flags().String("sub-lang-eq", "", "a subtitle track is in this language")
 	cmd.Flags().String("sub-lang-ne", "", "no subtitle track is tagged with this language")
+
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if slices.Contains([]string{"-eq", "-ne", "-gt", "-lt", "-ge", "-le"}, f.Name[max(0, len(f.Name)-3):]) {
+			f.Value = &repeatedValue{Value: f.Value}
+		}
+	})
+}
+
+// repeatedValue keeps every value a flag was given. pflag alone keeps only the
+// last, which would silently drop a condition.
+type repeatedValue struct {
+	pflag.Value
+	all []string
+}
+
+func (r *repeatedValue) Set(v string) error {
+	if err := r.Value.Set(v); err != nil {
+		return err
+	}
+	r.all = append(r.all, r.String())
+	return nil
+}
+
+// flagRounds is how many times the most repeated condition flag was given.
+func flagRounds(cmd *cobra.Command) int {
+	n := 1
+	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if r, ok := f.Value.(*repeatedValue); ok {
+			n = max(n, len(r.all))
+		}
+	})
+	return n
+}
+
+// flagAt returns the value a condition flag was given the i-th time.
+func flagAt(cmd *cobra.Command, name string, i int) (string, bool) {
+	f := cmd.Flags().Lookup(name)
+	if f == nil {
+		return "", false
+	}
+	r, ok := f.Value.(*repeatedValue)
+	if !ok || i >= len(r.all) {
+		return "", false
+	}
+	return r.all[i], true
 }
 
 func runMatch(cmd *cobra.Command, args []string) error {
@@ -145,13 +194,7 @@ func runMatch(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Extension checks don't need ffprobe.
-	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
-
-	matched, err := evalMatch(cmd, attrs, ext)
-	if err == nil && matched {
-		matched, err = evalFileMatch(cmd, path)
-	}
+	matched, err := evalConditions(cmd, attrs, path)
 	if err != nil {
 		// Flag parse error — print and exit 2.
 		fmt.Fprintln(os.Stderr, err)
@@ -163,22 +206,37 @@ func runMatch(cmd *cobra.Command, args []string) error {
 	return nil // exit 0
 }
 
+// evalConditions reports whether every condition holds, taking the n-th value of
+// each flag together so that repeated flags are all checked.
+func evalConditions(cmd *cobra.Command, attrs *ffmpeg.FileAttrs, path string) (bool, error) {
+	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
+	for i := range flagRounds(cmd) {
+		if !evalMatch(cmd, attrs, ext, i) {
+			return false, nil
+		}
+		if ok, err := evalFileMatch(cmd, path, i); err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // evalFileMatch checks the conditions that need more than ProbeAttrs, running
 // each probe only when a flag asks for it. An error is a bad flag value; a file
 // that can't be probed simply doesn't match.
-func evalFileMatch(cmd *cobra.Command, path string) (bool, error) {
+func evalFileMatch(cmd *cobra.Command, path string, round int) (bool, error) {
 	flags := map[string]string{}
 	for _, field := range []string{"size", "hdr", "audio-lang", "sub-lang"} {
 		for _, op := range []string{"eq", "ne", "gt", "lt"} {
-			f := cmd.Flags().Lookup(field + "-" + op)
-			if f == nil || !f.Changed {
+			name := field + "-" + op
+			v, ok := flagAt(cmd, name, round)
+			if !ok {
 				continue
 			}
-			v := f.Value.String()
 			if err := workflow.ValidateRule(workflow.Rule{When: []workflow.Cond{{Field: field, Op: op, Value: v}}}); err != nil {
 				return false, err
 			}
-			flags[f.Name] = v
+			flags[name] = v
 		}
 	}
 
@@ -226,13 +284,9 @@ func evalFileMatch(cmd *cobra.Command, path string) (bool, error) {
 	return true, nil
 }
 
-func evalMatch(cmd *cobra.Command, a *ffmpeg.FileAttrs, ext string) (bool, error) {
+func evalMatch(cmd *cobra.Command, a *ffmpeg.FileAttrs, ext string, round int) bool {
 	check := func(name string) (string, bool) {
-		f := cmd.Flags().Lookup(name)
-		if f == nil || !f.Changed {
-			return "", false
-		}
-		return f.Value.String(), true
+		return flagAt(cmd, name, round)
 	}
 	checkInt := func(name string) (int64, bool) {
 		v, ok := check(name)
@@ -253,92 +307,92 @@ func evalMatch(cmd *cobra.Command, a *ffmpeg.FileAttrs, ext string) (bool, error
 
 	if v, ok := check("codec-eq"); ok && a != nil {
 		if a.VideoCodec != v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := check("codec-ne"); ok && a != nil {
 		if a.VideoCodec == v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("height-gt"); ok && a != nil {
 		if a.Height <= v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("height-lt"); ok && a != nil {
 		if a.Height >= v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("height-ge"); ok && a != nil {
 		if a.Height < v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("height-le"); ok && a != nil {
 		if a.Height > v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("width-gt"); ok && a != nil {
 		if a.Width <= v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("width-lt"); ok && a != nil {
 		if a.Width >= v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("bitrate-gt"); ok && a != nil {
 		if a.BitRate <= v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("bitrate-lt"); ok && a != nil {
 		if a.BitRate >= v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkInt("depth-eq"); ok && a != nil && int64(a.BitDepth) != v {
-		return false, nil
+		return false
 	}
 	if v, ok := checkInt("depth-gt"); ok && a != nil && int64(a.BitDepth) <= v {
-		return false, nil
+		return false
 	}
 	if v, ok := checkInt("depth-lt"); ok && a != nil && (a.BitDepth == 0 || int64(a.BitDepth) >= v) {
-		return false, nil
+		return false
 	}
 	if v, ok := check("audio-eq"); ok && a != nil {
 		if a.AudioCodec != v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := check("audio-ne"); ok && a != nil {
 		if a.AudioCodec == v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := check("ext-eq"); ok {
 		if ext != strings.ToLower(v) {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := check("ext-ne"); ok {
 		if ext == strings.ToLower(v) {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkFloat("duration-gt"); ok && a != nil {
 		if a.DurationS <= v {
-			return false, nil
+			return false
 		}
 	}
 	if v, ok := checkFloat("duration-lt"); ok && a != nil {
 		if a.DurationS >= v {
-			return false, nil
+			return false
 		}
 	}
-	return true, nil
+	return true
 }
