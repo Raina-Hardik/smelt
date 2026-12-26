@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/Raina-Hardik/smelt/internal/db"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
-	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 )
 

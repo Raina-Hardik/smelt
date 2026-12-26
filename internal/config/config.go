@@ -88,7 +88,7 @@ func Defaults() *Config {
 func getStringSlice(key string) []string {
 	var out []string
 	for _, v := range viper.GetStringSlice(key) {
-		for _, part := range strings.Split(v, ",") {
+		for part := range strings.SplitSeq(v, ",") {
 			if part = strings.TrimSpace(part); part != "" {
 				out = append(out, part)
 			}
@@ -106,26 +106,6 @@ func Load() *Config {
 		workers = runtime.NumCPU()
 	}
 
-	suffix := viper.GetString("transcode.suffix")
-	if suffix == "" {
-		suffix = ".smelt"
-	}
-
-	hwaccel := viper.GetString("transcode.hwaccel")
-	if hwaccel == "" {
-		hwaccel = "auto"
-	}
-
-	hwdecode := viper.GetString("transcode.hwdecode")
-	if hwdecode == "" {
-		hwdecode = "auto"
-	}
-
-	audioCodec := viper.GetString("transcode.audio_codec")
-	if audioCodec == "" {
-		audioCodec = "copy"
-	}
-
 	return &Config{
 		Workers:   workers,
 		LogLevel:  viper.GetString("smelt.log_level"),
@@ -136,17 +116,17 @@ func Load() *Config {
 		Codec:            viper.GetString("transcode.codec"),
 		CRF:              viper.GetInt("transcode.crf"),
 		Preset:           viper.GetString("transcode.preset"),
-		AudioCodec:       audioCodec,
+		AudioCodec:       cmp.Or(viper.GetString("transcode.audio_codec"), "copy"),
 		AudioBitrate:     viper.GetString("transcode.audio_bitrate"),
-		HWAccel:          hwaccel,
-		HWDecode:         hwdecode,
+		HWAccel:          cmp.Or(viper.GetString("transcode.hwaccel"), "auto"),
+		HWDecode:         cmp.Or(viper.GetString("transcode.hwdecode"), "auto"),
 		InPlace:          viper.GetBool("transcode.inplace"),
 		SkipHardlinked:   viper.GetBool("transcode.skip_hardlinked"),
 		SkipSourceCodecs: getStringSlice("transcode.skip_source_codecs"),
 		Force:            viper.GetBool("transcode.force"),
 		Container:        strings.TrimPrefix(viper.GetString("transcode.to"), "."),
 		OutputDir:        viper.GetString("transcode.output_dir"),
-		Suffix:           suffix,
+		Suffix:           cmp.Or(viper.GetString("transcode.suffix"), ".smelt"),
 		Profile:          viper.GetString("transcode.profile"),
 		// Profile extra_args come first; CLI --ffmpeg-arg refine/append after.
 		ExtraArgs:     append(profileExtra, viper.GetStringSlice("transcode.ffmpeg_args")...),

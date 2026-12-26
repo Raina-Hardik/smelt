@@ -20,7 +20,7 @@ func TestOpenAppliesPragmasToEveryConnection(t *testing.T) {
 
 	ctx := context.Background()
 	var conns []interface{ Close() error }
-	for i := 0; i < 5; i++ { // held simultaneously, so the pool must open distinct connections
+	for i := range 5 { // held simultaneously, so the pool must open distinct connections
 		c, err := d.db.Conn(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -61,7 +61,7 @@ func TestConcurrentWritersDoNotLoseRows(t *testing.T) {
 	const writers, perWriter = 8, 100
 	var wg sync.WaitGroup
 	errs := make(chan error, writers*perWriter)
-	for w := 0; w < writers; w++ {
+	for w := range writers {
 		h := a
 		if w%2 == 1 {
 			h = b
@@ -69,7 +69,7 @@ func TestConcurrentWritersDoNotLoseRows(t *testing.T) {
 		wg.Add(1)
 		go func(w int, h *DB) {
 			defer wg.Done()
-			for i := 0; i < perWriter; i++ {
+			for i := range perWriter {
 				err := h.Insert(Record{
 					SourcePath: fmt.Sprintf("/m/%d-%d.mkv", w, i), Status: "done", CompletedAt: time.Now(),
 				})

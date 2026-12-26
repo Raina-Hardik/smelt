@@ -10,7 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -82,7 +82,7 @@ func planChunksFromPTS(pts []float64, chunk, vstart time.Duration) []chunkRange 
 	}
 	rel := make([]float64, len(pts))
 	sorted := append([]float64(nil), pts...)
-	sort.Float64s(sorted)
+	slices.Sort(sorted)
 	for i, v := range sorted {
 		rel[i] = v - sorted[0]
 	}
@@ -96,7 +96,7 @@ func planChunksFromPTS(pts []float64, chunk, vstart time.Duration) []chunkRange 
 	// cut[k] is the index of the first frame of chunk k.
 	cut := []int{0}
 	for k := 1; k < n; k++ {
-		idx := sort.SearchFloat64s(rel, float64(k)*chunk.Seconds())
+		idx, _ := slices.BinarySearch(rel, float64(k)*chunk.Seconds())
 		if idx <= cut[len(cut)-1] || idx >= len(rel) {
 			continue // degenerate (sparse timestamps): skip this boundary
 		}
@@ -151,7 +151,7 @@ func probeVideoPTS(ctx context.Context, path string) ([]float64, error) {
 
 func parsePTSList(out string) []float64 {
 	var pts []float64
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		line = strings.TrimSpace(strings.TrimSuffix(line, ","))
 		if line == "" || line == "N/A" {
 			continue
@@ -306,8 +306,7 @@ func runChunked(ctx context.Context, src, dst string, spec EncodeSpec, total tim
 	if err := execFFmpeg(ctx, src, joinArgs(list, src, dst, vstart, spec), spec, 0, nil); err != nil {
 		// A join failure is unrelated to decoding; keep it distinct so the
 		// worker's hw-decode retry does not redo every chunk.
-		var ee *ExecError
-		if errors.As(err, &ee) {
+		if ee, ok := errors.AsType[*ExecError](err); ok {
 			return false, &JoinError{ee}
 		}
 		return false, err

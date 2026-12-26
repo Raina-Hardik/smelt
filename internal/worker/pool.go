@@ -306,15 +306,13 @@ func (p *Pool) RunWithCallbacks(
 			continue
 		}
 		f := f
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer p.sem.Release(1)
 			err := p.transcode(ctx, f, onProgress)
 			if onComplete != nil {
 				onComplete(f, err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }
@@ -535,14 +533,8 @@ func verifyOutput(ctx context.Context, src, out string) error {
 	if err != nil || in.Duration <= 0 || h.Duration <= 0 {
 		return nil // can't compare durations; the structural checks passed
 	}
-	diff := h.Duration - in.Duration
-	if diff < 0 {
-		diff = -diff
-	}
-	tol := in.Duration / 50
-	if tol < 2*time.Second {
-		tol = 2 * time.Second
-	}
+	diff := (h.Duration - in.Duration).Abs()
+	tol := max(in.Duration/50, 2*time.Second)
 	if diff > tol {
 		return fmt.Errorf("output duration %s differs from source %s by more than %s", h.Duration.Round(time.Second), in.Duration.Round(time.Second), tol.Round(time.Second))
 	}
@@ -923,12 +915,9 @@ func keptBefore(f scanner.MediaFile, cfg *config.Config, database *db.DB) bool {
 
 // isSkippedSource reports whether cur matches any codec name in the skip list.
 func isSkippedSource(cur string, skipCodecs []string) bool {
-	for _, s := range skipCodecs {
-		if strings.ToLower(s) == cur || ffmpeg.CodecName(s) == cur {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(skipCodecs, func(s string) bool {
+		return strings.ToLower(s) == cur || ffmpeg.CodecName(s) == cur
+	})
 }
 
 // isOwnOutput reports whether path looks like a file smelt itself produced:

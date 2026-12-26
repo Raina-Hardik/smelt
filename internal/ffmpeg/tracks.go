@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -124,12 +125,7 @@ func HasLang(tracks []string, code string) bool {
 	if err != nil {
 		return false
 	}
-	for _, l := range tracks {
-		if l == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(tracks, want)
 }
 
 // SelectTracks returns the indexes of the tracks to keep for the wanted

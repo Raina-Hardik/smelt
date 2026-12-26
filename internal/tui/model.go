@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -417,7 +418,7 @@ func (m Model) adjust(delta int) (tea.Model, tea.Cmd) {
 		m.cfg.Codec = cycle(codecChoices, m.cfg.Codec, delta)
 		reResolve = true
 	case fCRF:
-		m.cfg.CRF = clamp(m.cfg.CRF+delta, 0, 51)
+		m.cfg.CRF = min(max(m.cfg.CRF+delta, 0), 51)
 	case fPreset:
 		// Only the presets valid for the resolved encoder are offered.
 		if choices := ffmpeg.PresetsFor(m.backend, m.encoder); len(choices) > 0 {
@@ -431,9 +432,9 @@ func (m Model) adjust(delta int) (tea.Model, tea.Cmd) {
 		// keyed by backend, so the toggle only changes what the run will try.
 		m.cfg.HWDecode = cycle(hwdecodeChoices, m.cfg.HWDecode, delta)
 	case fWorkers:
-		m.cfg.Workers = clamp(m.cfg.Workers+delta, 1, 256)
+		m.cfg.Workers = min(max(m.cfg.Workers+delta, 1), 256)
 	case fDecodeThreads:
-		m.cfg.DecodeThreads = clamp(m.cfg.DecodeThreads+delta, 0, 256)
+		m.cfg.DecodeThreads = min(max(m.cfg.DecodeThreads+delta, 0), 256)
 	case fMaxTemp:
 		m.cfg.MaxTemp = cycle(maxTempChoices, m.cfg.MaxTemp, delta)
 	case fAudioCodec:
@@ -486,22 +487,10 @@ func reconcilePreset(backend, encoder, cur string) string {
 	if len(choices) == 0 {
 		return "" // encoder takes no -preset
 	}
-	for _, c := range choices {
-		if c == cur {
-			return cur
-		}
+	if slices.Contains(choices, cur) {
+		return cur
 	}
 	return ffmpeg.DefaultPreset(backend, encoder)
-}
-
-func clamp(v, lo, hi int) int {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
 }
 
 // handleRunningKey runs once the pool has started.
@@ -696,10 +685,7 @@ func (m Model) listHeight() int {
 	)
 	activeRows := maxActiveRows + 2 // worst-case active panel (rows + border)
 	logRows := maxLogLines + 2
-	h := m.height - headerRows - statusRows - listBorders - activeRows - logRows
-	if h < 3 {
-		h = 3
-	}
+	h := max(m.height-headerRows-statusRows-listBorders-activeRows-logRows, 3)
 	return h
 }
 

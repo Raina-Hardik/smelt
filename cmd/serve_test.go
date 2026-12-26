@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/Raina-Hardik/smelt/api"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // specDoc mirrors the minimal shape of openapi.yaml needed to enumerate routes.

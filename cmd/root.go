@@ -42,8 +42,7 @@ func Execute() {
 	defer stop()
 
 	if err := rootCmd.ExecuteContext(ctx); err != nil {
-		var exitErr *ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*ExitError](err); ok {
 			os.Exit(exitErr.Code)
 		}
 		os.Exit(1)

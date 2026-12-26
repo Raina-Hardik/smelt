@@ -5,6 +5,7 @@
 package workflow
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -28,19 +29,13 @@ type Options struct {
 
 // Script renders the workflow shell script for cfg + opts.
 func Script(cfg *config.Config, opts Options) string {
-	name := opts.Name
-	if name == "" {
-		name = "smelt-workflow"
-	}
-	bin := opts.Binary
-	if bin == "" {
-		bin = "smelt"
-	}
+	name := cmp.Or(opts.Name, "smelt-workflow")
+	bin := cmp.Or(opts.Binary, "smelt")
 
 	var b strings.Builder
 	b.WriteString("#!/bin/sh\n")
 	fmt.Fprintf(&b, "# smelt workflow: %s\n", name)
-	fmt.Fprintf(&b, "# generated %s by smelt %s\n", opts.Now.Format(time.RFC3339), versionOr(opts.Version))
+	fmt.Fprintf(&b, "# generated %s by smelt %s\n", opts.Now.Format(time.RFC3339), cmp.Or(opts.Version, "(dev)"))
 	if opts.Schedule != "" {
 		fmt.Fprintf(&b, "# schedule: %s\n", opts.Schedule)
 	}
@@ -170,11 +165,4 @@ func sanitize(s string) string {
 			return '-'
 		}
 	}, s)
-}
-
-func versionOr(v string) string {
-	if v == "" {
-		return "(dev)"
-	}
-	return v
 }

@@ -183,7 +183,7 @@ func ffmpegCallLog(t *testing.T) func(token string) int {
 	return func(token string) int {
 		b, _ := os.ReadFile(logf)
 		n := 0
-		for _, line := range strings.Split(string(b), "\n") {
+		for line := range strings.SplitSeq(string(b), "\n") {
 			if strings.Contains(line, token) {
 				n++
 			}

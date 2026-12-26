@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"fmt"
 	"text/tabwriter"
 	"time"
@@ -67,30 +68,11 @@ func runHistory(cmd *cobra.Command, _ []string) error {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n",
 			r.CompletedAt.Local().Format("2006-01-02 15:04:05"),
 			r.Status,
-			encoderLabel(r.Encoder),
+			cmp.Or(r.Encoder, "(unknown)"),
 			r.CRF,
-			fmtElapsed(elapsed),
+			elapsed.Truncate(time.Second),
 			r.SourcePath,
 		)
 	}
 	return tw.Flush()
-}
-
-func encoderLabel(encoder string) string {
-	if encoder == "" {
-		return "(unknown)"
-	}
-	return encoder
-}
-
-func fmtElapsed(d time.Duration) string {
-	if d < time.Second {
-		return "0s"
-	}
-	if d < time.Minute {
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	}
-	m := int(d.Minutes())
-	s := int(d.Seconds()) % 60
-	return fmt.Sprintf("%dm%ds", m, s)
 }

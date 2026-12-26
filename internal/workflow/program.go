@@ -1,9 +1,11 @@
 package workflow
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -51,21 +53,14 @@ type Program struct {
 // Render emits a gum-friendly, human-editable shell script that encodes p.
 // Its manifest block describes p for whoever reads the script.
 func Render(p Program, opts Options) string {
-	name := p.Name
-	if name == "" {
-		name = "smelt-program"
-	}
-	bin := opts.Binary
-	if bin == "" {
-		bin = "smelt"
-	}
-	qbin := shellQuote(bin)
+	name := cmp.Or(p.Name, "smelt-program")
+	qbin := shellQuote(cmp.Or(opts.Binary, "smelt"))
 
 	var b strings.Builder
 
 	b.WriteString("#!/bin/sh\n")
 	fmt.Fprintf(&b, "# smelt program: %s\n", name)
-	fmt.Fprintf(&b, "# generated %s by smelt %s\n", opts.Now.Format("2006-01-02T15:04:05Z07:00"), versionOr(opts.Version))
+	fmt.Fprintf(&b, "# generated %s by smelt %s\n", opts.Now.Format("2006-01-02T15:04:05Z07:00"), cmp.Or(opts.Version, "(dev)"))
 	if p.Schedule != "" {
 		fmt.Fprintf(&b, "# schedule: %s\n", p.Schedule)
 	}
@@ -223,13 +218,13 @@ func parseRuleLine(line string) (Rule, error) {
 	var r Rule
 	line = strings.TrimSpace(line)
 
-	if strings.HasPrefix(line, "when ") {
-		rest := strings.TrimPrefix(line, "when ")
-		doIdx := strings.Index(rest, " do ")
-		if doIdx < 0 {
+	if after, ok := strings.CutPrefix(line, "when "); ok {
+		rest := after
+		before, after, ok := strings.Cut(rest, " do ")
+		if !ok {
 			return Rule{}, fmt.Errorf("missing 'do' in rule")
 		}
-		for _, part := range strings.Split(rest[:doIdx], " and ") {
+		for part := range strings.SplitSeq(before, " and ") {
 			fields := strings.Fields(part)
 			if len(fields) != 3 {
 				return Rule{}, fmt.Errorf("condition %q: want 'field op value'", part)
@@ -242,7 +237,7 @@ func parseRuleLine(line string) (Rule, error) {
 			}
 			r.When = append(r.When, Cond{Field: fields[0], Op: fields[1], Value: fields[2]})
 		}
-		line = "do " + rest[doIdx+4:]
+		line = "do " + after
 	}
 
 	if !strings.HasPrefix(line, "do ") {
@@ -329,11 +324,7 @@ func validateFieldOp(field, op string) error {
 		return fmt.Errorf("unknown field %q", field)
 	}
 	if !ops[op] {
-		valid := make([]string, 0, len(ops))
-		for o := range ops {
-			valid = append(valid, o)
-		}
-		sort.Strings(valid)
+		valid := slices.Sorted(maps.Keys(ops))
 		return fmt.Errorf("operator %q not valid for field %q (valid: %s)", op, field, strings.Join(valid, ", "))
 	}
 	return nil
