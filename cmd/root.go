@@ -86,9 +86,9 @@ func init() {
 }
 
 // envVarBindings maps every viper key documented as env-configurable
-// (docs/CONFIG.md) to its flat SMELT_ name. AutomaticEnv alone can't produce
-// these from dotted keys (transcode.audio_codec, ...) — it would look for
-// SMELT_TRANSCODE_AUDIO_CODEC — so each needs an explicit BindEnv.
+// (docs/CONFIG.md) to its flat SMELT_ name. viper's
+// automatic names would keep the key's dot (SMELT_TRANSCODE.AUDIO_CODEC), which
+// no shell can export.
 var envVarBindings = map[string]string{
 	"smelt.workers":                "SMELT_WORKERS",
 	"smelt.log_level":              "SMELT_LOG_LEVEL",
@@ -191,8 +191,6 @@ func initConfig() {
 			viper.AddConfigPath(filepath.Join(d, "smelt"))
 		}
 	}
-	viper.SetEnvPrefix("SMELT")
-	viper.AutomaticEnv()
 	bindEnvVars()
 
 	if err := viper.ReadInConfig(); err != nil {

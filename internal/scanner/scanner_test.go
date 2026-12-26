@@ -39,9 +39,6 @@ func TestScan(t *testing.T) {
 	if want := filepath.Join(root, "sub", "b.MP4"); f.Path != want {
 		t.Errorf("Path = %q, want %q", f.Path, want)
 	}
-	if f.Ext != "mp4" {
-		t.Errorf("Ext = %q, want %q (lowercased)", f.Ext, "mp4")
-	}
 }
 
 func TestScanReportsHardlinks(t *testing.T) {

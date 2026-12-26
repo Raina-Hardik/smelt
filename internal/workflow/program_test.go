@@ -66,58 +66,6 @@ func TestRenderContainsManifestBlock(t *testing.T) {
 	}
 }
 
-func TestParseRoundTrip(t *testing.T) {
-	p := Program{
-		Name:     "weekly",
-		Schedule: "0 3 * * 0",
-		Src:      "/mnt/movies",
-		Ext:      []string{"mkv"},
-		Rules: []Rule{
-			{
-				When: []Cond{
-					{Field: "codec", Op: "ne", Value: "hevc"},
-					{Field: "height", Op: "gt", Value: "1080"},
-				},
-				Do: Action{Cmd: "transcode"},
-			},
-			{
-				When: []Cond{{Field: "codec", Op: "ne", Value: "hevc"}},
-				Do:   Action{Cmd: "transcode"},
-			},
-			{
-				Do: Action{Cmd: "skip"}, // catch-all
-			},
-		},
-	}
-
-	script := Render(p, testOpts)
-	parsed, err := Parse(script)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-
-	if parsed.Name != p.Name {
-		t.Errorf("Name: got %q want %q", parsed.Name, p.Name)
-	}
-	if parsed.Schedule != p.Schedule {
-		t.Errorf("Schedule: got %q want %q", parsed.Schedule, p.Schedule)
-	}
-	if parsed.Src != p.Src {
-		t.Errorf("Src: got %q want %q", parsed.Src, p.Src)
-	}
-	if len(parsed.Rules) != len(p.Rules) {
-		t.Fatalf("Rules len: got %d want %d", len(parsed.Rules), len(p.Rules))
-	}
-	// First rule: two conditions
-	if len(parsed.Rules[0].When) != 2 {
-		t.Errorf("rule[0] conditions: got %d want 2", len(parsed.Rules[0].When))
-	}
-	// Catch-all last rule: no conditions
-	if len(parsed.Rules[2].When) != 0 {
-		t.Errorf("catch-all rule should have no conditions, got %d", len(parsed.Rules[2].When))
-	}
-}
-
 func TestRenderEmitsRunLifecycle(t *testing.T) {
 	p := Program{
 		Name: "nightly",
@@ -154,7 +102,6 @@ func TestRenderThreadsDBFlag(t *testing.T) {
 	}
 
 	opts := testOpts
-	opts.DBSet = true
 	opts.DBPath = "/data/history.db"
 	out := Render(p, opts)
 
@@ -168,44 +115,27 @@ func TestRenderThreadsDBFlag(t *testing.T) {
 		t.Error("finish-run invocation missing threaded --db flag")
 	}
 
-	// DBSet=false (e.g. --db "" explicitly disabled, or caller opted out)
-	// must not emit a bare "--db" with no value.
-	withoutDB := Render(p, testOpts)
-	if strings.Contains(withoutDB, "--db") {
-		t.Error("Render emitted --db when DBSet was false")
+	// An empty path disables the history, so it has to be passed on too.
+	if !strings.Contains(Render(p, testOpts), "finish-run --run-id \"$RUN_ID\" --db ''") {
+		t.Error("an empty --db was not passed on")
 	}
 }
 
-func TestRuleArgsRoundTrip(t *testing.T) {
-	p := Program{
-		Name: "p",
-		Src:  "/m",
-		Ext:  []string{"mkv"},
-		Rules: []Rule{
-			{
-				When: []Cond{{Field: "codec", Op: "ne", Value: "hevc"}},
-				Do:   Action{Cmd: "transcode", Args: []string{"--codec", "h265", "--crf", "24"}},
-			},
-		},
-	}
-	parsed, err := Parse(Render(p, testOpts))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	got := parsed.Rules[0].Do
-	if got.Cmd != "transcode" {
-		t.Errorf("Cmd = %q, want transcode", got.Cmd)
-	}
-	want := []string{"--codec", "h265", "--crf", "24"}
-	if strings.Join(got.Args, " ") != strings.Join(want, " ") {
-		t.Errorf("Args = %v, want %v", got.Args, want)
-	}
-}
-
-func TestParseErrorOnMissingBlock(t *testing.T) {
-	_, err := Parse("#!/bin/sh\n# no manifest here\n")
-	if err == nil {
-		t.Error("expected error for missing manifest block")
+func TestRuleRoundTrip(t *testing.T) {
+	for _, line := range []string{
+		"when codec ne hevc and height gt 1080 do transcode --codec h265 --crf 24",
+		"do skip",
+	} {
+		r, err := ParseRule(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := renderRuleLine(r); got != line {
+			t.Errorf("round trip of %q = %q", line, got)
+		}
+		if out := Render(Program{Src: "/m", Rules: []Rule{r}}, testOpts); !strings.Contains(out, "# rule: "+line+"\n") {
+			t.Errorf("the script does not describe rule %q", line)
+		}
 	}
 }
 

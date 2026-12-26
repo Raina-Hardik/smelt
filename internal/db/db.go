@@ -22,7 +22,6 @@ type Record struct {
 	SourcePath  string
 	SourceMtime int64
 	SourceSize  int64
-	SourceCodec string
 	OutputPath  string
 	OutputSize  int64
 	TargetCodec string
@@ -30,7 +29,6 @@ type Record struct {
 	Backend     string
 	CRF         int
 	Preset      string
-	DurationMs  int64
 	ElapsedMs   int64
 	Status      string // "done" | "failed"
 	ErrorMsg    string
@@ -190,14 +188,14 @@ func (d *DB) Close() error { return d.db.Close() }
 func (d *DB) Insert(r Record) error {
 	_, err := d.db.Exec(`
 		INSERT INTO transcodes
-			(source_path, source_mtime, source_size, source_codec,
+			(source_path, source_mtime, source_size,
 			 output_path, output_size, target_codec, encoder, backend,
-			 crf, preset, duration_ms, elapsed_ms,
+			 crf, preset, elapsed_ms,
 			 status, error_msg, completed_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		r.SourcePath, r.SourceMtime, r.SourceSize, r.SourceCodec,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		r.SourcePath, r.SourceMtime, r.SourceSize,
 		r.OutputPath, r.OutputSize, r.TargetCodec, r.Encoder, r.Backend,
-		r.CRF, r.Preset, r.DurationMs, r.ElapsedMs,
+		r.CRF, r.Preset, r.ElapsedMs,
 		r.Status, r.ErrorMsg, r.CompletedAt.Unix(),
 	)
 	return err
@@ -219,9 +217,9 @@ func (d *DB) KeptOriginal(path string, mtime int64, codec string) bool {
 // Recent returns the most recent records. Pass failedOnly=true to restrict to
 // failed transcodes. The result is ordered newest-first.
 func (d *DB) Recent(limit int, failedOnly bool) ([]Record, error) {
-	q := `SELECT source_path, source_mtime, source_size, source_codec,
+	q := `SELECT source_path, source_mtime, source_size,
 		         output_path, output_size, target_codec, encoder, backend,
-		         crf, preset, duration_ms, elapsed_ms,
+		         crf, preset, elapsed_ms,
 		         status, error_msg, completed_at
 		  FROM transcodes`
 	if failedOnly {
@@ -240,9 +238,9 @@ func (d *DB) Recent(limit int, failedOnly bool) ([]Record, error) {
 		var r Record
 		var completedAt int64
 		if err := rows.Scan(
-			&r.SourcePath, &r.SourceMtime, &r.SourceSize, &r.SourceCodec,
+			&r.SourcePath, &r.SourceMtime, &r.SourceSize,
 			&r.OutputPath, &r.OutputSize, &r.TargetCodec, &r.Encoder, &r.Backend,
-			&r.CRF, &r.Preset, &r.DurationMs, &r.ElapsedMs,
+			&r.CRF, &r.Preset, &r.ElapsedMs,
 			&r.Status, &r.ErrorMsg, &completedAt,
 		); err != nil {
 			return nil, err
@@ -451,7 +449,7 @@ func (d *DB) AddJobs(runID string, paths []string) error {
 	return tx.Commit()
 }
 
-// UpdateJob upserts progress for a file within a run.
+// UpdateJob records progress for a file within a run.
 func (d *DB) UpdateJob(runID, sourcePath, status string, pct float64, speed string) error {
 	_, err := d.db.Exec(`
 		UPDATE jobs SET status=?, pct=?, speed=?, updated_at=?

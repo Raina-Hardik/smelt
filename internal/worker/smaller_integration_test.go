@@ -69,7 +69,7 @@ func TestOnlyIfSmallerKeepsOriginalAndRemembers(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got error
-		New(cfg, d).RunTracked(t.Context(), todo, "r", nil, func(_ scanner.MediaFile, err error) { got = err })
+		New(cfg, d).RunTracked(t.Context(), todo, "r", func(_ scanner.MediaFile, err error) { got = err })
 		if !KeptOriginal(got) {
 			t.Fatalf("inplace=%v: outcome = %v, want kept original", inplace, got)
 		}

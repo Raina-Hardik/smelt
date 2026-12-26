@@ -108,7 +108,7 @@ Here is a complete example:
 # smelt program: nightly
 # generated 2026-06-30T00:00:00Z by smelt v0.11.0
 # schedule: 0 3 * * *
-# This is a plain script — edit the smelt:manifest block, or the body, freely.
+# This is a plain script — edit it freely. The manifest only describes it.
 
 # >>> smelt:manifest v1 >>>
 # name: nightly
@@ -177,17 +177,10 @@ Walk through:
 # <<< smelt:manifest <<<
 ```
 
-The manifest block is the machine-parseable source of truth for a program. smelt
-reads ONLY this block when importing or re-rendering a script — it never parses
-arbitrary bash. This means:
-
-- You can freely reformat the shell body (rename variables, add echo statements,
-  swap in your own logging) and smelt will still be able to round-trip the
-  program.
-- The manifest and the shell body can get out of sync if you edit the body
-  manually. That is intentional and safe — the script you edited is what runs.
-  Use `smelt workflow` to re-render from the manifest if you want them back in
-  sync.
+The manifest block is a readable summary of what the script was generated from.
+smelt never reads it back: the shell body is what runs. Editing the body does not
+update the manifest, and editing the manifest changes nothing. To change a
+program, edit the body or run `smelt workflow` again with different rules.
 
 ### Manifest keys
 
@@ -343,10 +336,8 @@ set:
 
 ### Writing the script by hand
 
-Copy the template above, edit the manifest block and the shell body to match,
-and make it executable. The only contract smelt enforces is the
-`>>> smelt:manifest v1 >>>` … `<<< smelt:manifest <<<` delimiters, which it
-needs if you later want to re-import the program.
+Copy the template above, edit the shell body, and make it executable. The
+manifest block is optional.
 
 ---
 

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -50,8 +49,7 @@ type Program struct {
 }
 
 // Render emits a gum-friendly, human-editable shell script that encodes p.
-// The shell body is generated from the manifest block; Parse reads only the
-// manifest — never arbitrary bash.
+// Its manifest block describes p for whoever reads the script.
 func Render(p Program, opts Options) string {
 	name := p.Name
 	if name == "" {
@@ -71,9 +69,9 @@ func Render(p Program, opts Options) string {
 	if p.Schedule != "" {
 		fmt.Fprintf(&b, "# schedule: %s\n", p.Schedule)
 	}
-	b.WriteString("# This is a plain script — edit the smelt:manifest block, or the body, freely.\n")
+	b.WriteString("# This is a plain script — edit it freely. The manifest only describes it.\n")
 
-	// Manifest block — the machine-parseable source of truth.
+	// Manifest block — a readable summary of the program.
 	b.WriteString("\n# >>> smelt:manifest v1 >>>\n")
 	fmt.Fprintf(&b, "# name: %s\n", name)
 	if p.Schedule != "" {
@@ -107,10 +105,7 @@ func Render(p Program, opts Options) string {
 	// even cron and manual runs are visible in the dashboard.
 	b.WriteString("RUN_ID=\"${SMELT_RUN_ID:-$(date +%s)-$$}\"\n\n")
 
-	dbFlag := ""
-	if opts.DBSet {
-		dbFlag = " --db " + shellQuote(opts.DBPath)
-	}
+	dbFlag := " --db " + shellQuote(opts.DBPath)
 
 	eachCmd := fmt.Sprintf("%s each --src %s --ext %s --name %s --run-id \"$RUN_ID\"%s",
 		qbin, shellQuote(p.Src), shellQuote(strings.Join(p.Ext, ",")), shellQuote(name), dbFlag)
@@ -192,68 +187,6 @@ func branchBody(qbin string, a Action, dbFlag string) string {
 	default: // skip
 		return ":"
 	}
-}
-
-// Parse reads only the >>> smelt:manifest v1 >>> block from a script.
-// Returns an error if the block is absent, unclosed, or missing src.
-func Parse(script string) (Program, error) {
-	const open = "# >>> smelt:manifest v1 >>>"
-	const closeMarker = "# <<< smelt:manifest <<<"
-
-	start := strings.Index(script, open)
-	if start < 0 {
-		return Program{}, fmt.Errorf("smelt:manifest block not found")
-	}
-	end := strings.Index(script[start:], closeMarker)
-	if end < 0 {
-		return Program{}, fmt.Errorf("smelt:manifest block not closed")
-	}
-	block := script[start+len(open) : start+end]
-
-	var p Program
-	for _, raw := range strings.Split(block, "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" || !strings.HasPrefix(line, "#") {
-			continue
-		}
-		line = strings.TrimSpace(strings.TrimPrefix(line, "#"))
-		if line == "" {
-			continue
-		}
-
-		key, val, _ := strings.Cut(line, ":")
-		key = strings.TrimSpace(key)
-		val = strings.TrimSpace(val)
-
-		switch key {
-		case "name":
-			p.Name = val
-		case "schedule":
-			p.Schedule = val
-		case "src":
-			p.Src = val
-		case "ext":
-			if val != "" {
-				p.Ext = strings.Split(val, ",")
-			}
-		case "workers":
-			n, err := strconv.Atoi(val)
-			if err != nil {
-				return Program{}, fmt.Errorf("workers %q: %w", val, err)
-			}
-			p.Workers = n
-		case "rule":
-			r, err := parseRuleLine(val)
-			if err != nil {
-				return Program{}, fmt.Errorf("rule %q: %w", val, err)
-			}
-			p.Rules = append(p.Rules, r)
-		}
-	}
-	if p.Src == "" {
-		return Program{}, fmt.Errorf("manifest missing src")
-	}
-	return p, nil
 }
 
 // renderRuleLine serialises a Rule to one manifest comment line:
