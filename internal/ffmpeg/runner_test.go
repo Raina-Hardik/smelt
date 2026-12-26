@@ -1,10 +1,8 @@
 package ffmpeg
 
 import (
-	"bufio"
-	"bytes"
-	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -179,69 +177,28 @@ func TestContainerArgs(t *testing.T) {
 	}
 }
 
-func TestParseTime(t *testing.T) {
-	d, ok := parseTime("frame=  120 fps= 24 time=00:01:23.45 bitrate=1000kbits/s")
-	if !ok {
-		t.Fatal("expected a match")
+func TestReadProgress(t *testing.T) {
+	out := `frame=0
+out_time_us=N/A
+speed=N/A
+progress=continue
+frame=30
+out_time_us=10000000
+speed=   2x
+progress=continue
+frame=130
+out_time_us=41000000
+speed=1.02x
+progress=end
+`
+	var got []ProgressEvent
+	readProgress(strings.NewReader(out), "a.mkv", 40*time.Second, func(e ProgressEvent) { got = append(got, e) })
+	want := []ProgressEvent{
+		{FilePath: "a.mkv", Current: 10 * time.Second, Total: 40 * time.Second, Percent: 0.25, Speed: 2, ETA: 15 * time.Second},
+		{FilePath: "a.mkv", Current: 41 * time.Second, Total: 40 * time.Second, Percent: 1, Speed: 1.02},
 	}
-	want := time.Minute + 23*time.Second + 450*time.Millisecond
-	if d != want {
-		t.Errorf("parseTime = %v, want %v", d, want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
-	if _, ok := parseTime("no timestamp on this line"); ok {
-		t.Error("expected no match on a line without time=")
-	}
-}
-
-func TestParseSpeed(t *testing.T) {
-	speed, ok := parseSpeed("frame=  120 fps= 24 time=00:01:23.45 bitrate=1000kbits/s speed=1.02x")
-	if !ok {
-		t.Fatal("expected a match")
-	}
-	if speed != 1.02 {
-		t.Errorf("parseSpeed = %v, want 1.02", speed)
-	}
-	if _, ok := parseSpeed("no speed field on this line"); ok {
-		t.Error("expected no match on a line without speed=")
-	}
-}
-
-// TestScanCRLFHandlesLongCRStream reproduces the deadlock scenario: ffmpeg
-// writes progress updates separated by '\r' with no '\n' at all. The default
-// bufio.ScanLines split treats that as one unbroken token, which eventually
-// exceeds bufio.MaxScanTokenSize (64KB) and makes Scan fail with
-// bufio.ErrTooLong — silently, since the loop in Run never checked sc.Err().
-// scanCRLF must split on '\r' too, so every update is its own small token and
-// the scanner never overflows however long the stream runs.
-func TestScanCRLFHandlesLongCRStream(t *testing.T) {
-	var buf bytes.Buffer
-	const updates = 5000 // ~ 5000 * ~60 bytes >> 64KB with zero '\n' bytes
-	for i := 0; i < updates; i++ {
-		fmt.Fprintf(&buf, "frame=%5d fps= 24 q=28.0 size=  102400kB time=00:00:%02d.00 bitrate=1000.0kbits/s speed=1.00x\r", i, i%60)
-	}
-	if buf.Len() <= bufio.MaxScanTokenSize {
-		t.Fatalf("test input too small to exercise the bug: %d bytes", buf.Len())
-	}
-
-	sc := bufio.NewScanner(&buf)
-	sc.Split(scanCRLF)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-
-	var tokens int
-	var sawTime bool
-	for sc.Scan() {
-		tokens++
-		if _, ok := parseTime(sc.Text()); ok {
-			sawTime = true
-		}
-	}
-	if err := sc.Err(); err != nil {
-		t.Fatalf("scanner failed on a long \\r-delimited stream: %v", err)
-	}
-	if tokens != updates {
-		t.Errorf("got %d tokens, want %d", tokens, updates)
-	}
-	if !sawTime {
-		t.Error("expected at least one token to parse a time= field")
-	}
+	readProgress(strings.NewReader(out), "a.mkv", 0, nil)
 }

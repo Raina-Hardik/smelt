@@ -96,8 +96,8 @@ CLI flags / config.yaml / env vars
     │    ffmpeg.Run()        internal/ffmpeg
     │    ┌─────────────────────────────┐  │
     │    │ exec.Cmd (ffmpeg process)   │  │
-    │    │ stderr → line scanner       │  │
-    │    │ time= regex → ProgressEvent │  │
+    │    │ stdout: -progress reports   │  │
+    │    │ report → ProgressEvent      │  │
     │    │ onProgress(ev) callback     │  │
     │    └─────────────────────────────┘  │
     │    semaphore.Release(1)             │
@@ -139,9 +139,9 @@ CLI flags / config.yaml / env vars
 4. **ffmpeg runner** — `ffmpeg.Run(ctx, src, dst, spec, onProgress)` takes a
    resolved `EncodeSpec` (codec, crf, preset, audio, container, resolved
    encoder/backend, passthrough args), builds the argument list, starts the
-   process, and reads stderr line-by-line.
-   Each line matching `time=HH:MM:SS.cs` emits a `ProgressEvent` via the
-   `onProgress` callback. On process exit, `cmd.Wait()` returns; a non-zero
+   process with `-progress pipe:1`, and reads its key=value reports from
+   stdout. Each report emits a `ProgressEvent` via the `onProgress` callback;
+   stderr is kept for error messages. On process exit, `cmd.Wait()` returns; a non-zero
    exit produces an `*ExecError`; an OS-level failure (fork, pipe) produces an
    `*OSError`. The caller can distinguish these with a type switch.
 
@@ -259,14 +259,14 @@ Key invariants:
 ## Progress Event Flow
 
 ```
-ffmpeg stderr (line by line)
+ffmpeg stdout (-progress pipe:1)
       │
-      │  "frame=  120 fps= 24 time=00:01:23.45 ..."
+      │  "out_time_us=83450000", "speed=1.02x", "progress=continue"
       ▼
-runner.parseTime(line) → time.Duration
+readProgress(stdout, ...)
       │
       ▼
-ProgressEvent{FilePath, Current, Total, Percent}
+ProgressEvent{FilePath, Current, Total, Percent, Speed, ETA}
       │
       ▼
 onProgress(ev) callback
