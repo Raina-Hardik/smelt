@@ -12,7 +12,7 @@
 #     is passed through. They exist for x86_64 only.
 FROM alpine:3.25
 
-RUN apk add --no-cache ffmpeg && \
+RUN apk add --no-cache ffmpeg tini && \
     if [ "$(apk --print-arch)" = x86_64 ]; then \
         apk add --no-cache intel-media-driver onevpl-intel-gpu; \
     fi
@@ -28,4 +28,7 @@ COPY smelt-linux-${TARGETARCH} /usr/local/bin/smelt
 # actually starts the server (`docker run ... smelt serve --addr 0.0.0.0:7700`).
 EXPOSE 7700
 
-ENTRYPOINT ["/usr/local/bin/smelt"]
+# smelt would otherwise be PID 1 and inherit every process a cancelled run
+# leaves behind without ever reaping it, so cancels waited out their full
+# timeout and zombies piled up. tini reaps them.
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/smelt"]
