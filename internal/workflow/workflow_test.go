@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func TestShellQuoteEscapes(t *testing.T) {
 
 func TestCrontabLine(t *testing.T) {
 	got := CrontabLine("/opt/wf/nightly.sh", "0 3 * * *")
-	want := "0 3 * * * '/opt/wf/nightly.sh' >> /opt/wf/nightly.sh.log 2>&1"
+	want := "0 3 * * * '/opt/wf/nightly.sh' >> '/opt/wf/nightly.sh.log' 2>&1"
 	if got != want {
 		t.Errorf("CrontabLine = %q, want %q", got, want)
 	}
@@ -107,5 +108,30 @@ func TestCrontabLine(t *testing.T) {
 func TestSanitize(t *testing.T) {
 	if got := sanitize("my media/run #1"); got != "my-media-run--1" {
 		t.Errorf("sanitize = %q", got)
+	}
+}
+
+func TestScriptAndCrontabQuoteEverything(t *testing.T) {
+	name := `Bob"s 'job' $(id)`
+	script := Script(baseCfg(), Options{Name: name})
+	cmd := exec.Command("sh", "-n")
+	cmd.Stdin = strings.NewReader(script)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Errorf("sh -n: %v\n%s", err, out)
+	}
+	if want := shellQuote("smelt workflow " + name + ": already running"); !strings.Contains(script, want) {
+		t.Errorf("the name is not quoted:\n%s", script)
+	}
+	got := CrontabLine("/tmp/my 100% job.sh", "0 3 * * *")
+	if want := `0 3 * * * '/tmp/my 100\% job.sh' >> '/tmp/my 100\% job.sh.log' 2>&1`; got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestParseRuleRejectsUnknownActions(t *testing.T) {
+	for _, line := range []string{"do transcde --codec h265", "when codec ne hevc do copy"} {
+		if _, err := ParseRule(line); err == nil || !strings.Contains(err.Error(), "valid: transcode, check, skip") {
+			t.Errorf("ParseRule(%q) = %v", line, err)
+		}
 	}
 }

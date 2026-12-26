@@ -170,7 +170,7 @@ func Render(p Program, opts Options) string {
 }
 
 // branchBody renders the shell command run when a rule matches. transcode and
-// check delegate to `smelt do`; skip (and anything unknown) is a no-op so the
+// check delegate to `smelt do`; skip is a no-op so the
 // file is left untouched (finish-run later records it as skipped). A failing
 // `do` must not abort the whole program, hence `|| true`.
 func branchBody(qbin string, a Action, dbFlag string) string {
@@ -189,7 +189,7 @@ func branchBody(qbin string, a Action, dbFlag string) string {
 		b.WriteString(dbFlag)
 		b.WriteString(" || true")
 		return b.String()
-	default: // skip, copy, unknown
+	default: // skip
 		return ":"
 	}
 }
@@ -320,10 +320,21 @@ func parseRuleLine(line string) (Rule, error) {
 		return Rule{}, fmt.Errorf("missing action after 'do'")
 	}
 	r.Do.Cmd = parts[0]
+	if err := validateAction(r.Do.Cmd); err != nil {
+		return Rule{}, err
+	}
 	if len(parts) > 1 {
 		r.Do.Args = parts[1:]
 	}
 	return r, nil
+}
+
+func validateAction(action string) error {
+	switch action {
+	case "transcode", "check", "skip":
+		return nil
+	}
+	return fmt.Errorf("unknown action %q (valid: transcode, check, skip)", action)
 }
 
 // renderMatchArgs produces the flag args for `smelt match "$f" <args>`.
@@ -442,10 +453,8 @@ func ValidateProgramInput(name, schedule, src string, ext []string, rules []Rule
 				return fmt.Errorf("rule %d: condition value %q must not contain whitespace or control characters", i+1, c.Value)
 			}
 		}
-		switch r.Do.Cmd {
-		case "transcode", "check", "skip", "copy":
-		default:
-			return fmt.Errorf("rule %d: unknown action %q (valid: transcode, check, skip)", i+1, r.Do.Cmd)
+		if err := validateAction(r.Do.Cmd); err != nil {
+			return fmt.Errorf("rule %d: %w", i+1, err)
 		}
 		for _, a := range r.Do.Args {
 			if !safeArgRe.MatchString(a) {

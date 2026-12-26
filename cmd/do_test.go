@@ -88,3 +88,24 @@ func TestDoTranscodeSkipsExistingOutput(t *testing.T) {
 		t.Error("ffmpeg ran although the output already exists")
 	}
 }
+
+func TestDoTranscodeKeepsHardlinks(t *testing.T) {
+	for _, skip := range []bool{true, false} {
+		ran := fakeTools(t, "h264")
+		dir := t.TempDir()
+		src := filepath.Join(dir, "a.mkv")
+		if err := os.WriteFile(src, []byte("original"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(src, filepath.Join(dir, "b.mkv")); err != nil {
+			t.Skip(err)
+		}
+		c := doCmdForTest(t, map[string]any{"transcode.inplace": true, "transcode.skip_hardlinked": skip})
+		if err := doTranscode(c, src); skip && err != nil {
+			t.Errorf("doTranscode = %v, want nil for a skipped file", err)
+		}
+		if ran() == skip {
+			t.Errorf("skip_hardlinked=%v: ffmpeg ran = %v", skip, ran())
+		}
+	}
+}

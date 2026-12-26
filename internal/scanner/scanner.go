@@ -17,6 +17,19 @@ type MediaFile struct {
 	Links   uint64      // hardlink count (st_nlink); >1 means the file is hardlinked elsewhere
 }
 
+// NewMediaFile describes the file at path, whose metadata is info.
+func NewMediaFile(path, relPath string, info os.FileInfo) MediaFile {
+	return MediaFile{
+		Path:    path,
+		RelPath: relPath,
+		Ext:     strings.ToLower(strings.TrimPrefix(filepath.Ext(path), ".")),
+		Size:    info.Size(),
+		Mtime:   info.ModTime().Unix(),
+		Mode:    info.Mode(),
+		Links:   fileLinks(info),
+	}
+}
+
 // Scan walks root recursively and returns files whose extensions match the
 // provided list (case-insensitive, with or without leading dot).
 //
@@ -54,15 +67,7 @@ func Scan(root string, extensions []string) ([]MediaFile, error) {
 				return nil
 			}
 			rel, _ := filepath.Rel(root, path)
-			files = append(files, MediaFile{
-				Path:    path,
-				RelPath: rel,
-				Ext:     ext,
-				Size:    fi.Size(),
-				Mtime:   fi.ModTime().Unix(),
-				Mode:    fi.Mode(),
-				Links:   fileLinks(fi),
-			})
+			files = append(files, NewMediaFile(path, rel, fi))
 			return nil
 		}
 
@@ -84,15 +89,7 @@ func Scan(root string, extensions []string) ([]MediaFile, error) {
 			return nil // file disappeared between walk and stat
 		}
 		rel, _ := filepath.Rel(root, path)
-		files = append(files, MediaFile{
-			Path:    path,
-			RelPath: rel,
-			Ext:     ext,
-			Size:    info.Size(),
-			Mtime:   info.ModTime().Unix(),
-			Mode:    info.Mode(),
-			Links:   fileLinks(info),
-		})
+		files = append(files, NewMediaFile(path, rel, info))
 		return nil
 	})
 	return files, err

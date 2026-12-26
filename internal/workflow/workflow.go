@@ -52,7 +52,7 @@ func Script(cfg *config.Config, opts Options) string {
 	fmt.Fprintf(&b, "LOCK=\"${TMPDIR:-/tmp}/smelt-%s.lock\"\n", sanitize(name))
 	b.WriteString("if command -v flock >/dev/null 2>&1; then\n")
 	b.WriteString("\texec 9>\"$LOCK\"\n")
-	fmt.Fprintf(&b, "\tflock -n 9 || { echo \"smelt workflow %s: already running\" >&2; exit 0; }\n", name)
+	fmt.Fprintf(&b, "\tflock -n 9 || { echo %s >&2; exit 0; }\n", shellQuote("smelt workflow "+name+": already running"))
 	b.WriteString("fi\n\n")
 
 	b.WriteString(shellQuote(bin) + " transcode \\\n")
@@ -70,7 +70,9 @@ func Script(cfg *config.Config, opts Options) string {
 // CrontabLine returns a ready-to-paste crontab entry running scriptPath on
 // schedule, appending output to a sibling log file.
 func CrontabLine(scriptPath, schedule string) string {
-	return fmt.Sprintf("%s %s >> %s.log 2>&1", schedule, shellQuote(scriptPath), scriptPath)
+	command := fmt.Sprintf("%s >> %s 2>&1", shellQuote(scriptPath), shellQuote(scriptPath+".log"))
+	// An unescaped % ends the command in a crontab.
+	return schedule + " " + strings.ReplaceAll(command, "%", `\%`)
 }
 
 // TranscodeArgs renders cfg as `smelt transcode` flags, fully expanded so the

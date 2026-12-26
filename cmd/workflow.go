@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
@@ -32,11 +34,11 @@ Two modes:
   Simple mode (no --rule): renders a single 'smelt transcode' invocation.
   Accepts every 'smelt transcode' flag to configure the job.
 
-In both modes the script includes a flock overlap guard (cron-safe), an
-optional gum banner, and run-ID tracking for the history dashboard. With
---out the script is written to a file and made executable; otherwise it is
-printed to stdout. With --schedule a ready-to-paste crontab line is printed
-(requires --out).`,
+In both modes the script includes a flock overlap guard (cron-safe). In rule
+mode it also shows an optional gum banner and tracks each run for the history
+dashboard. With --out the script is written to a file and made executable;
+otherwise it is printed to stdout. With --schedule a ready-to-paste crontab
+line is printed (requires --out).`,
 	Example: `  # Rule mode — per-file decision pipeline
   smelt workflow --src /mnt/media \
       --rule "when codec ne hevc and height gt 1080 do transcode --codec h265 --crf 24" \
@@ -69,6 +71,14 @@ func runWorkflow(cmd *cobra.Command, _ []string) error {
 
 	if schedule != "" && out == "" {
 		return fmt.Errorf("--schedule requires --out (cron needs a script path to run)")
+	}
+	if schedule != "" {
+		if _, err := workflow.ParseSchedule(schedule); err != nil {
+			return exitErr(2, fmt.Errorf("invalid --schedule %q: %w", schedule, err))
+		}
+	}
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return exitErr(2, fmt.Errorf("--name must not contain control characters"))
 	}
 
 	bin, err := os.Executable()

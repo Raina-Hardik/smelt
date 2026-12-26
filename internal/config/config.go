@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"runtime"
@@ -84,21 +85,18 @@ func Defaults() *Config {
 	}
 }
 
-// getStringSlice wraps viper.GetStringSlice with comma-splitting for values
-// sourced from a flat SMELT_ env var (e.g. SMELT_EXT=mkv,mp4,avi). Viper's
-// cast never splits a plain string on commas — flags and config.yaml lists
-// already arrive as multiple elements, so this only ever fires for the env
-// path, and only when it wouldn't otherwise change a legitimate single value.
+// getStringSlice reads a list. A SMELT_ environment variable arrives split on
+// spaces but not on commas, so mkv,mp4 and "mkv, mp4" are split here.
 func getStringSlice(key string) []string {
-	vals := viper.GetStringSlice(key)
-	if len(vals) == 1 && strings.Contains(vals[0], ",") {
-		parts := strings.Split(vals[0], ",")
-		for i, p := range parts {
-			parts[i] = strings.TrimSpace(p)
+	var out []string
+	for _, v := range viper.GetStringSlice(key) {
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				out = append(out, part)
+			}
 		}
-		return parts
 	}
-	return vals
+	return out
 }
 
 // Load reads the current viper state and returns a fully resolved Config.
@@ -135,7 +133,7 @@ func Load() *Config {
 		LogLevel:  viper.GetString("smelt.log_level"),
 		LogFormat: viper.GetString("smelt.log_format"),
 
-		Src:              viper.GetString("transcode.src"),
+		Src:              cmp.Or(viper.GetString("transcode.src"), "."),
 		Ext:              getStringSlice("transcode.ext"),
 		Codec:            viper.GetString("transcode.codec"),
 		CRF:              viper.GetInt("transcode.crf"),

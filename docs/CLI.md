@@ -809,11 +809,11 @@ Two modes:
   Simple mode (no --rule): renders a single 'smelt transcode' invocation.
   Accepts every 'smelt transcode' flag to configure the job.
 
-In both modes the script includes a flock overlap guard (cron-safe), an
-optional gum banner, and run-ID tracking for the history dashboard. With
---out the script is written to a file and made executable; otherwise it is
-printed to stdout. With --schedule a ready-to-paste crontab line is printed
-(requires --out).
+In both modes the script includes a flock overlap guard (cron-safe). In rule
+mode it also shows an optional gum banner and tracks each run for the history
+dashboard. With --out the script is written to a file and made executable;
+otherwise it is printed to stdout. With --schedule a ready-to-paste crontab
+line is printed (requires --out).
 
 Usage:
   smelt workflow [flags]
