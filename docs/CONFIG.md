@@ -893,7 +893,7 @@ transcode:
 
 ## Full Annotated Example
 
-See [config.yaml.example](../config.yaml.example) in the project root, or
+See [config.yaml.example](../cmd/config.yaml.example), or
 generate it locally with:
 
 ```bash

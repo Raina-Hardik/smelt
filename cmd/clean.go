@@ -111,12 +111,10 @@ func runClean(cmd *cobra.Command, _ []string) error {
 
 	assumeYes, _ := cmd.Root().PersistentFlags().GetBool("assume-yes")
 	if !assumeYes {
-		fmt.Fprintf(os.Stderr, "Found %d artifact(s) to remove. Proceed? [y/N] ", len(found))
-		var resp string
-		if _, err := fmt.Fscan(os.Stdin, &resp); err != nil {
+		prompt := fmt.Sprintf("Found %d artifact(s) to remove. Proceed? [y/N] ", len(found))
+		if ok, err := promptYesNo(cmd.InOrStdin(), cmd.ErrOrStderr(), prompt); err != nil {
 			return fmt.Errorf("reading confirmation: %w", err)
-		}
-		if strings.ToLower(resp) != "y" {
+		} else if !ok {
 			log.Info().Msg("aborted")
 			return nil
 		}

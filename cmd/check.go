@@ -3,10 +3,10 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"sync"
 	"sync/atomic"
 
+	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/Raina-Hardik/smelt/internal/scanner"
 	"github.com/rs/zerolog/log"
@@ -74,12 +74,8 @@ func checkOneFile(ctx context.Context, path string) error {
 func runCheck(cmd *cobra.Command, _ []string) error {
 	configureLogger(viper.GetString("smelt.log_level"), viper.GetString("smelt.log_format"))
 
-	src := viper.GetString("transcode.src")
-	ext := viper.GetStringSlice("transcode.ext")
-	workers := viper.GetInt("smelt.workers")
-	if workers <= 0 {
-		workers = runtime.NumCPU()
-	}
+	cfg := config.Load()
+	src, ext, workers := cfg.Src, cfg.Ext, cfg.Workers
 
 	files, err := scanner.Scan(src, ext)
 	if err != nil {

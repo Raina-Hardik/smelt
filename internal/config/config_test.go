@@ -2,6 +2,7 @@ package config
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -243,5 +244,28 @@ func TestValidateChunkSettings(t *testing.T) {
 		if (err != nil) != c.wantFail {
 			t.Errorf("%s: Validate() = %v, wantFail=%v", c.name, err, c.wantFail)
 		}
+	}
+}
+
+func TestLoadSplitsListsFromTheEnvironment(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	for _, v := range []string{"mkv,mp4", "mkv, mp4", " mkv mp4 "} {
+		viper.Reset()
+		t.Setenv("SMELT_EXT", v)
+		if err := viper.BindEnv("transcode.ext", "SMELT_EXT"); err != nil {
+			t.Fatal(err)
+		}
+		if got := Load().Ext; !slices.Equal(got, []string{"mkv", "mp4"}) {
+			t.Errorf("SMELT_EXT=%q: %q", v, got)
+		}
+	}
+}
+
+func TestLoadTreatsAnEmptySrcAsUnset(t *testing.T) {
+	t.Cleanup(viper.Reset)
+	viper.Reset()
+	viper.Set("transcode.src", "")
+	if got := Load().Src; got != "." {
+		t.Errorf("src = %q", got)
 	}
 }

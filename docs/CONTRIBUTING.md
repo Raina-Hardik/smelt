@@ -209,7 +209,7 @@ checking `viper.IsSet("profiles.<name>")` against whatever the user's
 `config.yaml` defines, so there's no built-in/named-constant profile list to
 extend.
 
-### Step 1 — Define in config.yaml.example
+### Step 1 — Define in cmd/config.yaml.example
 
 ```yaml
 profiles:

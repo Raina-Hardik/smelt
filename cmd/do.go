@@ -76,14 +76,7 @@ func doTranscode(cmd *cobra.Command, path string) error {
 		return fmt.Errorf("stat %s: %w", path, err)
 	}
 
-	f := scanner.MediaFile{
-		Path:    path,
-		RelPath: filepath.Base(path),
-		Ext:     filepath.Ext(path),
-		Size:    info.Size(),
-		Mtime:   info.ModTime().Unix(),
-		Mode:    info.Mode(),
-	}
+	f := scanner.NewMediaFile(path, filepath.Base(path), info)
 
 	database, err := openDB()
 	if err != nil {
@@ -106,6 +99,11 @@ func doTranscode(cmd *cobra.Command, path string) error {
 	if blocked > 0 {
 		// Plan already logged why; the file is left untouched.
 		skip("Dolby Vision source: re-encoding would drop the DV layer (allow with --i-know-this-drops-hdr)")
+		return nil
+	}
+	if len(files) == 0 && cfg.InPlace && cfg.SkipHardlinked && f.Links > 1 {
+		log.Info().Str("file", path).Msg("skipped: hardlinked elsewhere")
+		skip("hardlinked elsewhere")
 		return nil
 	}
 	if len(files) == 0 {
