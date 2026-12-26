@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -103,7 +104,11 @@ func TestConcurrentWritersDoNotLoseRows(t *testing.T) {
 
 // URI syntax characters in the path must not be interpreted by the DSN.
 func TestOpenPathWithSpecialCharacters(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "my data #1 ?x&y=z")
+	name := "my data #1 ?x&y=z"
+	if runtime.GOOS == "windows" {
+		name = "my data #1 x&y=z" // ? cannot appear in a Windows filename
+	}
+	dir := filepath.Join(t.TempDir(), name)
 	path := filepath.Join(dir, "his tory.db")
 	d, err := Open(path)
 	if err != nil {
