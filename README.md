@@ -338,3 +338,4 @@ Community health files generated using Claude Sonnet 5 (Claude Code).
 Web dashboard (`ui/`) generated using Claude Opus 5.6 (Claude Code).
 - `#ce3edce` feat(ui): add the web dashboard (#42)
 - `#8e9c761` feat(ui): add height limit and keep-if-smaller controls (#49)
+- `#62d8c08` feat(ui): add an option to leave the video as it is (#58)
