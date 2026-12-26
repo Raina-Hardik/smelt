@@ -175,7 +175,7 @@ func watchPass(ctx context.Context, cfg *config.Config, pool *worker.Pool, datab
 	}
 
 	var done tally
-	pool.RunTracked(ctx, todo, runID, nil, done.add)
+	pool.RunTracked(ctx, todo, runID, done.add)
 	ok, failed, kept := done.counts()
 	_ = database.FinishRun(runID, ok, failed, skipped+kept)
 	if failed > 0 {

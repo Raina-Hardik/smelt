@@ -43,14 +43,6 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(dst)
 }
 
-// Aliases to the generated wire types, named for what handlers_test.go
-// already expects.
-type (
-	programResponse   = api.Program
-	runResponse       = api.Run
-	runDetailResponse = api.RunDetail
-)
-
 // --- Conversion helpers ---
 
 func marshalRules(rules []workflow.Rule) (string, error) {

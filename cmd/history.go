@@ -67,7 +67,7 @@ func runHistory(cmd *cobra.Command, _ []string) error {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n",
 			r.CompletedAt.Local().Format("2006-01-02 15:04:05"),
 			r.Status,
-			encoderLabel(r.Encoder, r.Backend),
+			encoderLabel(r.Encoder),
 			r.CRF,
 			fmtElapsed(elapsed),
 			r.SourcePath,
@@ -76,7 +76,7 @@ func runHistory(cmd *cobra.Command, _ []string) error {
 	return tw.Flush()
 }
 
-func encoderLabel(encoder, _ string) string {
+func encoderLabel(encoder string) string {
 	if encoder == "" {
 		return "(unknown)"
 	}

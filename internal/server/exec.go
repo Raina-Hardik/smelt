@@ -35,14 +35,9 @@ func (s *Server) scriptPath(runID string) string {
 }
 
 func (s *Server) render(p workflow.Program) string {
-	bin, _ := os.Executable()
-	if s.binary != "" {
-		bin = s.binary
-	}
 	return workflow.Render(p, workflow.Options{
-		Binary:   bin,
+		Binary:   s.binary,
 		Now:      time.Now(),
-		DBSet:    true,
 		DBPath:   s.dbPath,
 		Queue:    true,
 		MaxFiles: s.MaxFiles,

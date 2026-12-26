@@ -57,7 +57,7 @@ type EncodeSpec struct {
 	// and static metadata are carried through the encode.
 	HDR *HDRInfo
 
-	// ChunkDuration > 0 splits long sources at keyframes into segments of about
+	// ChunkDuration > 0 splits long sources into time ranges of about
 	// this length, each encoded by its own ffmpeg process. ChunkCooldown is the
 	// pause between consecutive segments (0 = none).
 	ChunkDuration time.Duration
@@ -586,9 +586,6 @@ func KnownCodecs() []string {
 	return out
 }
 
-// ProbeVideoCodec returns the codec_name of the first video stream (e.g.
-// "hevc", "h264", "av1", "vp9"), used to smart-skip files already in the target
-// codec. Errors propagate so callers can choose not to skip on probe failure.
 // CheckDeps returns an error if ffmpeg or ffprobe are not found on PATH.
 func CheckDeps() error {
 	for _, bin := range []string{"ffmpeg", "ffprobe"} {
@@ -672,6 +669,9 @@ func ProbeDolbyVision(ctx context.Context, path string) (bool, error) {
 	return strings.Contains(string(out), "DOVI configuration record"), nil
 }
 
+// ProbeVideoCodec returns the codec_name of the first video stream (e.g.
+// "hevc", "h264", "av1", "vp9"), used to smart-skip files already in the target
+// codec. Errors propagate so callers can choose not to skip on probe failure.
 func ProbeVideoCodec(ctx context.Context, path string) (string, error) {
 	out, err := exec.CommandContext(ctx, "ffprobe",
 		"-v", "error",

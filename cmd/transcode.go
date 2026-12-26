@@ -117,7 +117,6 @@ func runTranscode(cmd *cobra.Command, args []string) error {
 	if runID != "" && database != nil {
 		var done tally
 		pool.RunTracked(cmd.Context(), files, runID,
-			nil,
 			done.add,
 		)
 		okN, failedN, keptN := done.counts()

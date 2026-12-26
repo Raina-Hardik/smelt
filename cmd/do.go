@@ -115,7 +115,6 @@ func doTranscode(cmd *cobra.Command, path string) error {
 	pool := worker.New(cfg, database)
 	if runID != "" && database != nil {
 		pool.RunTracked(cmd.Context(), files, runID,
-			nil,
 			worker.LogOutcome,
 		)
 		return nil

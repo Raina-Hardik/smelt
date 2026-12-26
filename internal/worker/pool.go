@@ -243,12 +243,11 @@ func (p *Pool) Run(ctx context.Context, files []scanner.MediaFile) error {
 // RunTracked is like RunWithCallbacks but also upserts per-file progress into
 // the history DB. runID must match a row already inserted via db.StartRun;
 // call db.FinishRun after this returns to close the run record.
-// onProgress and onComplete may be nil.
+// onComplete may be nil.
 func (p *Pool) RunTracked(
 	ctx context.Context,
 	files []scanner.MediaFile,
 	runID string,
-	onProgress func(ffmpeg.ProgressEvent),
 	onComplete func(scanner.MediaFile, error),
 ) {
 	wrapped := func(ev ffmpeg.ProgressEvent) {
@@ -258,9 +257,6 @@ func (p *Pool) RunTracked(
 				speed = fmt.Sprintf("%.2fx", ev.Speed)
 			}
 			_ = p.db.UpdateJob(runID, ev.FilePath, "running", ev.Percent, speed)
-		}
-		if onProgress != nil {
-			onProgress(ev)
 		}
 	}
 	wrappedDone := func(f scanner.MediaFile, err error) {

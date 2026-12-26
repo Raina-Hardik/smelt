@@ -10,7 +10,6 @@ import (
 type MediaFile struct {
 	Path    string
 	RelPath string // path relative to the scan root; used to mirror the tree into --output-dir
-	Ext     string
 	Size    int64
 	Mtime   int64       // modification time as unix seconds; used for DB-based skip on re-runs
 	Mode    os.FileMode // permission bits; applied to the output so perms are preserved
@@ -22,7 +21,6 @@ func NewMediaFile(path, relPath string, info os.FileInfo) MediaFile {
 	return MediaFile{
 		Path:    path,
 		RelPath: relPath,
-		Ext:     strings.ToLower(strings.TrimPrefix(filepath.Ext(path), ".")),
 		Size:    info.Size(),
 		Mtime:   info.ModTime().Unix(),
 		Mode:    info.Mode(),

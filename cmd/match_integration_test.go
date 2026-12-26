@@ -99,7 +99,7 @@ func TestTrackSelectionIntegration(t *testing.T) {
 			cfg.Codec, cfg.CRF, cfg.Preset, cfg.HWAccel = "h264", 30, "ultrafast", "none"
 			cfg.OutputDir = t.TempDir()
 			cfg.AudioLangs, cfg.SubLangs = tc.audio, tc.subs
-			f := scanner.MediaFile{Path: src, RelPath: "a.mkv", Ext: ".mkv"}
+			f := scanner.MediaFile{Path: src, RelPath: "a.mkv"}
 			if err := worker.New(cfg, nil).Run(context.Background(), []scanner.MediaFile{f}); err != nil {
 				t.Fatal(err)
 			}

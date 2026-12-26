@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Raina-Hardik/smelt/api"
 	"github.com/Raina-Hardik/smelt/internal/db"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
 )
@@ -69,7 +70,7 @@ func createProgram(t *testing.T, e *testEnv, src string, rules []workflow.Rule) 
 	if w.Code != http.StatusCreated {
 		t.Fatalf("createProgram: got %d, body=%s", w.Code, w.Body.String())
 	}
-	var resp programResponse
+	var resp api.Program
 	decode(t, w, &resp)
 	return resp.ID
 }
@@ -106,7 +107,7 @@ func TestHandleListPrograms_Empty(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
-	var list []programResponse
+	var list []api.Program
 	decode(t, w, &list)
 	if len(list) != 0 {
 		t.Errorf("expected empty list, got %d items", len(list))
@@ -122,7 +123,7 @@ func TestHandleListPrograms_ReturnsList(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d", w.Code)
 	}
-	var list []programResponse
+	var list []api.Program
 	decode(t, w, &list)
 	if len(list) != 2 {
 		t.Errorf("expected 2 programs, got %d", len(list))
@@ -134,7 +135,7 @@ func TestHandleListPrograms_FieldsPresent(t *testing.T) {
 	createProgram(t, e, "/movies", nil)
 
 	w := e.do(http.MethodGet, "/api/programs", nil)
-	var list []programResponse
+	var list []api.Program
 	decode(t, w, &list)
 	p := list[0]
 	if p.ID == "" {
@@ -160,7 +161,7 @@ func TestHandleCreateProgram_Valid(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want 201; body=%s", w.Code, w.Body.String())
 	}
-	var resp programResponse
+	var resp api.Program
 	decode(t, w, &resp)
 	if resp.ID == "" {
 		t.Error("ID should be assigned")
@@ -204,7 +205,7 @@ func TestHandleCreateProgram_DefaultExt(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d", w.Code)
 	}
-	var resp programResponse
+	var resp api.Program
 	decode(t, w, &resp)
 	if len(resp.Ext) != 3 {
 		t.Errorf("default ext count = %d, want 3; got %v", len(resp.Ext), resp.Ext)
@@ -254,7 +255,7 @@ func TestHandleCreateProgram_TimestampsSet(t *testing.T) {
 	before := time.Now().Truncate(time.Second)
 	e := newTestEnv(t)
 	w := e.do(http.MethodPost, "/api/programs", map[string]any{"src": "/x"})
-	var resp programResponse
+	var resp api.Program
 	decode(t, w, &resp)
 	if resp.CreatedAt.Before(before) {
 		t.Errorf("CreatedAt %v is before test start %v", resp.CreatedAt, before)
@@ -271,7 +272,7 @@ func TestHandleGetProgram_Found(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d", w.Code)
 	}
-	var resp programResponse
+	var resp api.Program
 	decode(t, w, &resp)
 	if resp.ID != id {
 		t.Errorf("ID = %q, want %q", resp.ID, id)
@@ -296,7 +297,7 @@ func TestHandleGetProgram_RulesPreserved(t *testing.T) {
 	}
 	id := createProgram(t, e, "/x", rules)
 	w := e.do(http.MethodGet, "/api/programs/"+id, nil)
-	var resp programResponse
+	var resp api.Program
 	decode(t, w, &resp)
 	if len(resp.Rules) != 1 {
 		t.Errorf("rules count = %d, want 1", len(resp.Rules))
@@ -317,7 +318,7 @@ func TestHandleUpdateProgram_Valid(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d; body=%s", w.Code, w.Body.String())
 	}
-	var resp programResponse
+	var resp api.Program
 	decode(t, w, &resp)
 	if resp.Src != "/new" {
 		t.Errorf("Src = %q, want /new", resp.Src)
@@ -376,7 +377,7 @@ func TestHandleUpdateProgram_DefaultExt(t *testing.T) {
 	e := newTestEnv(t)
 	id := createProgram(t, e, "/x", nil)
 	w := e.do(http.MethodPut, "/api/programs/"+id, map[string]any{"src": "/y"})
-	var resp programResponse
+	var resp api.Program
 	decode(t, w, &resp)
 	if len(resp.Ext) != 3 {
 		t.Errorf("default ext count = %d, want 3", len(resp.Ext))
@@ -458,7 +459,7 @@ func TestHandleListRuns_Empty(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d", w.Code)
 	}
-	var list []runResponse
+	var list []api.Run
 	decode(t, w, &list)
 	if len(list) != 0 {
 		t.Errorf("expected empty list, got %d", len(list))
@@ -471,7 +472,7 @@ func TestHandleListRuns_WithData(t *testing.T) {
 	_ = e.db.StartRun("r2", "beta", 2)
 
 	w := e.do(http.MethodGet, "/api/runs", nil)
-	var list []runResponse
+	var list []api.Run
 	decode(t, w, &list)
 	if len(list) != 2 {
 		t.Errorf("expected 2 runs, got %d", len(list))
@@ -485,14 +486,14 @@ func TestHandleListRuns_StatusFilter(t *testing.T) {
 	_ = e.db.FinishRun("done-run", 1, 0, 0)
 
 	w := e.do(http.MethodGet, "/api/runs?status=running", nil)
-	var list []runResponse
+	var list []api.Run
 	decode(t, w, &list)
 	if len(list) != 1 || list[0].RunID != "running-run" {
 		t.Errorf("status=running: got %v", list)
 	}
 
 	w2 := e.do(http.MethodGet, "/api/runs?status=done", nil)
-	var list2 []runResponse
+	var list2 []api.Run
 	decode(t, w2, &list2)
 	if len(list2) != 1 || list2[0].RunID != "done-run" {
 		t.Errorf("status=done: got %v", list2)
@@ -507,7 +508,7 @@ func TestHandleListRuns_LimitParam(t *testing.T) {
 	}
 
 	w := e.do(http.MethodGet, "/api/runs?limit=3", nil)
-	var list []runResponse
+	var list []api.Run
 	decode(t, w, &list)
 	if len(list) != 3 {
 		t.Errorf("limit=3: expected 3, got %d", len(list))
@@ -531,7 +532,7 @@ func TestHandleListRuns_FieldsPresent(t *testing.T) {
 	_ = e.db.StartRun("rf", "my-run", 7)
 
 	w := e.do(http.MethodGet, "/api/runs", nil)
-	var list []runResponse
+	var list []api.Run
 	decode(t, w, &list)
 	r := list[0]
 	if r.RunID != "rf" {
@@ -564,7 +565,7 @@ func TestHandleGetRun_Found(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d", w.Code)
 	}
-	var resp runDetailResponse
+	var resp api.RunDetail
 	decode(t, w, &resp)
 	if resp.RunID != "rg" {
 		t.Errorf("RunID = %q", resp.RunID)
@@ -586,7 +587,7 @@ func TestHandleGetRun_JobsArray(t *testing.T) {
 	_ = e.db.UpdateJob("rj", "/a.mkv", "running", 0.5, "1.2x")
 
 	w := e.do(http.MethodGet, "/api/runs/rj", nil)
-	var resp runDetailResponse
+	var resp api.RunDetail
 	decode(t, w, &resp)
 	if len(resp.Jobs) != 2 {
 		t.Fatalf("expected 2 jobs, got %d", len(resp.Jobs))
@@ -600,7 +601,7 @@ func TestHandleGetRun_JobFieldsPresent(t *testing.T) {
 	_ = e.db.UpdateJob("rjf", "/movie.mkv", "running", 0.77, "2.3x")
 
 	w := e.do(http.MethodGet, "/api/runs/rjf", nil)
-	var resp runDetailResponse
+	var resp api.RunDetail
 	decode(t, w, &resp)
 	j := resp.Jobs[0]
 	if j.SourcePath != "/movie.mkv" {
@@ -626,7 +627,7 @@ func TestHandleGetRun_FinishedAt_Set(t *testing.T) {
 	_ = e.db.FinishRun("rdone", 1, 0, 0)
 
 	w := e.do(http.MethodGet, "/api/runs/rdone", nil)
-	var resp runDetailResponse
+	var resp api.RunDetail
 	decode(t, w, &resp)
 	if resp.FinishedAt == nil {
 		t.Error("FinishedAt should be set for finished run")

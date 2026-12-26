@@ -68,10 +68,8 @@ type Config struct {
 }
 
 // Defaults returns a *Config populated with the same built-in defaults that
-// Load() applies when no flags or config file are present. Use this as the
-// starting point when constructing a Config programmatically (e.g. in the
-// server) rather than calling Load(), which reads global viper state.
-// Call Validate() on the result after filling in the fields you care about.
+// Load() applies when no flags or config file are present. Tests
+// start from it, because Load() reads global viper state.
 func Defaults() *Config {
 	return &Config{
 		Workers:      runtime.NumCPU(),
