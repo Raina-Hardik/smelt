@@ -358,7 +358,7 @@ concurrently with the GPU/QSV/NVENC encode block is the most thermally
 demanding split on constrained hardware (this also fires on `--dry-run`,
 before any file is touched). Use `decode_threads` to cap the software-decode
 side, and see
-[Running politely on constrained hardware](../README.md#running-politely-on-constrained-hardware)
+[Running politely on constrained hardware](HARDWARE.md)
 for OS-level throttling. `amf` and `videotoolbox` are encode-only backends:
 decode is always software there this release.
 

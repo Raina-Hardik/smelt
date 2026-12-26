@@ -5,326 +5,192 @@
 [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Raina-Hardik/smelt)](https://github.com/Raina-Hardik/smelt/releases/latest)
 
-Highly parallel, ffmpeg-powered media transcoding CLI and TUI. Point it at a
-media library, configure codec targets and concurrency, and smelt transcodes
-everything — fast, observable, and cancellable.
+Shrink a media library to H.265 or AV1 with ffmpeg, on your GPU when there is
+one. smelt is a single program with a command line, a terminal interface and a
+web dashboard, and it can keep a library tidy on a schedule.
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.webp">
+  <img alt="The smelt dashboard: 75.9 GB saved, two programs running with per-file progress, recent runs and scheduled programs" src="docs/images/dashboard-light.webp">
+</picture>
 
 ## Features
 
-- **Parallel transcoding** — semaphore-gated worker pool, configurable to any concurrency level
-- **Hardware acceleration** — `--hwaccel auto` functionally probes for a usable GPU encoder (NVENC / QSV / VAAPI / AMF / VideoToolbox) and falls back to software; on NVENC/QSV/VAAPI, decode runs on the same device too when a per-file probe confirms the source is decodable there (`--hwdecode auto`, opt out with `off`)
-- **Interactive TUI** — editable pre-flight screen, live per-file progress bars, file queue, pause/resume, clean cancellation
-- **HDR10 preservation** — HDR10/HLG sources keep their colour tags (primaries, transfer, matrix, range) and HDR10 static metadata (mastering display, MaxCLL/MaxFALL) through re-encodes; always on, no flag. Use h265 or av1 targets — H.264 can't reliably carry 10-bit HDR and logs a warning
-- **Chunked transcode** — `--chunk-duration 10m [--chunk-cooldown 30s]` splits long files into time ranges and encodes each piece in its own ffmpeg process with a cool-down gap, bounding how long any one process runs on thermally limited hardware
-- **Audio control** — stream-copy by default, or re-encode with `--audio-codec` / `--audio-bitrate`
-- **Container conversion** — retarget the container with `--to mp4|mkv|webm` (mp4 gets faststart + hvc1)
-- **Idempotent re-runs** — skips files already produced, or (with `--inplace`) files already in the target codec
-- **Hardlink-aware** — `--skip-hardlinked` spares files hardlinked elsewhere (e.g. a seedbox/ARR setup)
-- **Never makes files bigger** — `--only-if-smaller` discards an encode that did not shrink the file and remembers not to retry it; `--max-height 1080` downscales only what is taller
-- **Profiles** — ready-made flag sets (`web`, `web-hevc`, `archive`, `av1`, `mobile`) built into the binary; `smelt profiles` lists them, `smelt profiles show <name>` prints the exact flags each expands to, and `config.yaml` can override a built-in or add your own
-- **Workflows** — `smelt workflow` emits a schedulable, flock-guarded shell script (cron-friendly)
-- **Continuous watch** — `smelt watch` polls a directory on a timer and transcodes only new or changed files, using the same skip logic as a plain `transcode` run
-- **Dashboard and HTTP API** — `smelt serve` has a web dashboard built in: live per-file progress, a rule builder with script preview, schedules, run history and logs. Everything it does goes through a REST API whose contract is `api/openapi.yaml`, served at `GET /openapi.yaml` with a reference at `GET /docs`
-- **Dry-run mode** — inspect the full transcode plan without touching any file
-- **In-place replacement** — atomically replaces originals after a confirmed successful transcode
-- **Context-aware cancellation** — Ctrl+C / `q` cleanly kills all in-flight ffmpeg processes and removes partial output
+**Encoding**
 
----
+- Uses NVENC, Quick Sync, VAAPI, AMF or VideoToolbox when a test encode shows it works, and software otherwise
+- Transcodes several files at once, with live progress and clean cancellation
+- `--max-height 1080` downscales only what is taller
+- `--codec copy` removes audio and subtitle languages, or changes the container, without touching the video
+- `--chunk-duration` splits long files up so that hardware which overheats can cool down between pieces
 
-## Requirements
+**Your files**
 
-| Dependency | Minimum |
-|---|---|
-| Go | 1.27 |
-| ffmpeg | 4.4 |
-| ffprobe | 4.4 (bundled with ffmpeg) |
+- `--inplace` replaces an original only after the new file has been checked
+- `--only-if-smaller` keeps the original when an encode didn't shrink it, and doesn't try again
+- Finished files are skipped, so any run can be repeated or scheduled
+- HDR10 and HLG metadata, chapters, subtitles and embedded fonts are preserved
+- Dolby Vision files are left alone unless you say otherwise
+- `--skip-hardlinked` spares files that a torrent client is still seeding
 
-Both `ffmpeg` and `ffprobe` must be on `$PATH`.
+**Automation**
 
----
+- Rules such as "not H.265 and over 2 GB", by codec, size, resolution, bitrate, HDR or language
+- Schedules, run history and logs in the dashboard, and a message to ntfy or Discord when a run fails
+- `smelt watch` for a folder that keeps filling up, and `smelt workflow` for a plain shell script to run from cron
+- A documented [REST API](api/openapi.yaml), which is what the dashboard uses
 
 ## Install
 
-```bash
-# From source
-git clone https://github.com/Raina-Hardik/smelt
-cd smelt
-go build -o smelt .
-sudo mv smelt /usr/local/bin/
+smelt needs `ffmpeg` and `ffprobe` 4.4 or newer on your `PATH`. The Docker image
+includes them.
 
-# With go install
-go install github.com/Raina-Hardik/smelt@latest
+- **Docker:** `ghcr.io/raina-hardik/smelt:latest`, see [Docker](#docker)
+- **Binary:** Linux, macOS and Windows builds are on the [releases page](https://github.com/Raina-Hardik/smelt/releases/latest)
+- **Go 1.27 or newer:** `go install github.com/Raina-Hardik/smelt@latest`
+
+<details>
+<summary><code>go install</code> can't find the module, or installs an old version</summary>
+
+`Raina-Hardik` is case-sensitive. Right after a release, the public Go module
+proxy can also lag behind GitHub. Name the version you want, and let Go skip the
+proxy if it has to:
+
+```bash
+GOPROXY=https://proxy.golang.org,direct go install github.com/Raina-Hardik/smelt@v0.27.0
 ```
 
-`Raina-Hardik` is case-sensitive — the module path is declared with that exact
-casing, and `raina-hardik` fails to resolve.
+</details>
 
-Right after a new tag is pushed, `@latest` can resolve to a stale prior version
-for a while: the public Go module proxy caches `go list -m -versions` and can
-lag behind GitHub's tags. If `go install ...@latest` doesn't pick up a release
-you know exists, pin the version explicitly instead of waiting on the proxy:
+## Quick start
 
 ```bash
-GOPROXY=https://proxy.golang.org,direct go install github.com/Raina-Hardik/smelt@latest
-```
+# Show what would happen, without touching anything
+smelt transcode --src /mnt/media --dry-run
 
----
+# Write H.265 copies next to the originals
+smelt transcode --src /mnt/media --codec h265
 
-## Quick Start
+# Replace the originals, but only where that saves space
+smelt transcode --src /mnt/media --codec h265 --inplace --only-if-smaller
 
-```bash
-# See what would be transcoded — touches nothing
-smelt transcode --src /mnt/media --ext mkv,mp4 --dry-run
+# Keep only English audio and subtitles, leaving the video as it is
+smelt transcode --src /mnt/media --codec copy --audio-lang eng --sub-lang eng --inplace
 
-# Transcode to H.265 on the GPU if available, 8 workers
-smelt transcode --src /mnt/media --ext mkv,mp4 --codec h265 --hwaccel auto --workers 8
-
-# Re-encode audio to AAC alongside the video
-smelt transcode --src /mnt/media --codec h265 --audio-codec aac --audio-bitrate 192k
-
-# Convert the container to mp4 (faststart + hvc1 for HEVC)
-smelt transcode --src /mnt/media --codec h265 --to mp4
-
-# Replace originals in-place; already-h265 files are skipped automatically
-smelt transcode --src /mnt/media --inplace --codec h265 --skip-hardlinked
-
-# Use a built-in profile (no config needed); `smelt profiles` lists them all
+# Use a ready-made set of flags; `smelt profiles` lists them
 smelt transcode --src /mnt/media --profile archive
 
-# Launch the interactive TUI (editable pre-flight, live progress, p to pause)
+# Pick settings and watch progress in the terminal
 smelt tui --src /mnt/media
 
-# Generate a schedulable nightly workflow script
-smelt workflow --src /mnt/media --inplace -o nightly.sh --schedule "0 3 * * *"
-
-# Watch a directory continuously, transcoding new files every 5 minutes
-smelt watch --src /mnt/media --codec h265 --interval 5m
-
-# Start the dashboard at http://127.0.0.1:7700 (localhost only by default)
-smelt serve --addr 127.0.0.1:7700
-
-# Generate a starter config.yaml
-smelt config init
+# Open the dashboard at http://127.0.0.1:7700
+smelt serve
 ```
 
----
+`--inplace` cannot be undone. It asks before it starts, unless you pass `-y`.
+Every command and flag is in [docs/CLI.md](docs/CLI.md).
+
+## Dashboard
+
+`smelt serve` runs the dashboard. A program there is a folder, a list of rules
+and an optional schedule. Each file gets the first rule that matches it, and
+files that match no rule are left alone.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/rules-dark.webp">
+  <img alt="A rule in the program editor: if the video codec is not H.265 and the file is over 2 GB, transcode to H.265 at most 1080 pixels high, keeping only smaller files and replacing the originals" src="docs/images/rules-light.webp">
+</picture>
+
+Every run keeps its file list and log, so a failure is easy to track down.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/run-dark.webp">
+  <img alt="A finished run with one failed file, the reason it failed, and the run log" src="docs/images/run-light.webp">
+</picture>
+
+**From other devices:** anyone who can use the dashboard can run commands as the
+user running smelt, so listening beyond this machine needs a token of at least
+16 characters:
+
+```bash
+export SMELT_API_TOKEN=$(openssl rand -hex 32)
+smelt serve --addr 0.0.0.0:7700
+```
+
+The connection is plain HTTP. Use a VPN or a TLS proxy on networks you don't
+trust.
+
+**Failure messages:** set `SMELT_NOTIFY_URL` to an ntfy topic, a Discord webhook
+or any address that accepts a JSON POST.
 
 ## Docker
 
-Every tagged release publishes a multi-arch (`linux/amd64`, `linux/arm64`)
-image to GHCR, built on Alpine with `ffmpeg` preinstalled:
+Images for `linux/amd64` and `linux/arm64` are published with every release.
+[`docker-compose.yml`](docker-compose.yml) runs the dashboard. Mount your media
+folder in it, then:
 
 ```bash
-docker pull ghcr.io/raina-hardik/smelt:latest
-
-# One-shot transcode: mount the media directory, override the entrypoint's
-# implicit subcommand with your own
-docker run --rm -v /mnt/media:/media ghcr.io/raina-hardik/smelt:latest \
-    transcode --src /media --codec h265 --inplace -y
-
-# Run the dashboard: publish the port, and persist the
-# history DB and rendered program scripts outside the container
-docker run -d --name smelt-serve -p 127.0.0.1:7700:7700 \
-    -e SMELT_API_TOKEN="$(openssl rand -hex 32 | tee smelt-token)" \
-    -v smelt-data:/data \
-    ghcr.io/raina-hardik/smelt:latest \
-    serve --addr 0.0.0.0:7700 --db /data/history.db --scripts-dir /data/scripts
-```
-
-**Protect `smelt serve` with a token.** Anyone who can use the API can create
-and run programs, which execute as the user running the server. Set
-`SMELT_API_TOKEN` (or `--token-file`) and clients must send
-`Authorization: Bearer <token>`; without one, the server only listens on
-loopback. Traffic is plain HTTP, so use a TLS proxy or a VPN on networks you
-don't trust. Requests that carry a cross-site `Origin`, or a non-loopback `Host`
-while bound to loopback, are refused, and request bodies must be
-`application/json`.
-
-**Intel GPUs** work in the `linux/amd64` image: add `--device /dev/dri` and
-smelt encodes, decodes and scales with Quick Sync or VAAPI. When running as a
-non-root user, also add the device's group if it isn't world-readable:
-`--group-add "$(stat -c %g /dev/dri/renderD128)"`. AMD and NVIDIA drivers are
-not included. Without a usable GPU, smelt falls back to software.
-
-For a self-hosted `smelt serve`, `docker-compose.yml` at the repo root wraps
-the equivalent `docker run` with a healthcheck against `/api/health` and runs
-as your host UID/GID (via `SMELT_UID`/`SMELT_GID`, default `1000:1000`) so
-files written into the bind-mounted `./data` aren't owned by root:
-
-```bash
+echo "SMELT_API_TOKEN=$(openssl rand -hex 32)" >> .env
+mkdir -p data
 SMELT_UID=$(id -u) SMELT_GID=$(id -g) docker compose up -d
 ```
 
----
+Or run a single command:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v /mnt/media:/media \
+    ghcr.io/raina-hardik/smelt:latest transcode --src /media --codec h265
+```
+
+**Intel GPUs** work in the `linux/amd64` image: add `--device /dev/dri`. If the
+device isn't readable by everyone, also add its group with
+`--group-add "$(stat -c %g /dev/dri/renderD128)"`. AMD and NVIDIA drivers are not
+included. Without a usable GPU, smelt encodes in software.
 
 ## Configuration
 
-smelt reads `./config.yaml` by default (override with `--config`). Generate a
-fully annotated starter with `smelt config init`.
+Most flags can also be set in `config.yaml` or through a `SMELT_` environment
+variable. Flags win over the environment, which wins over the file. `smelt config
+init` writes a commented starter file.
 
 ```yaml
-smelt:
-  workers: 4
-
 transcode:
   src: /mnt/media
   codec: h265
-  crf: 23
-  preset: medium
-  hwaccel: auto
-  audio_codec: copy
-  inplace: false
+  only_if_smaller: true
 
-# web, web-hevc, archive, av1, mobile are built in — no config needed.
-# Define a profile here to override a built-in field-by-field, or add your own:
 profiles:
-  web:
-    crf: 20            # keep the built-in web profile, just raise quality
-  hevc-1080p:          # a profile of your own; keys mirror transcode.* flags
+  hevc-1080p:          # smelt transcode --profile hevc-1080p
     codec: h265
     crf: 22
-    preset: slow
-    to: mkv
     max_height: 1080
 ```
 
-Most config keys can also be set via a `SMELT_`-prefixed environment variable
-or the equivalent CLI flag. Precedence: `CLI flag > env var > config.yaml >
-built-in default` — see [docs/CLI.md](docs/CLI.md#environment-variables) for
-the full flag/env var table.
-
-See [docs/CONFIG.md](docs/CONFIG.md) for the full schema and key reference.
-
----
-
-## Running politely on constrained hardware
-
-`--workers` bounds how many *files* run concurrently — it does nothing for a
-single large file, where one ffmpeg process is free to use every core and
-thread it can get. That matters most for a big software-decoded source (e.g.
-10-bit 4K HEVC) on thin-and-light or otherwise thermally limited hardware.
-
-The first remedy is hardware decode. When a hardware encoder resolves on
-`nvenc`, `qsv`, or `vaapi`, smelt also decodes on that *same device* for
-every file a per-file probe confirms is decodable there (`--hwdecode auto`,
-the default): the whole video pipeline stays in device memory and the
-CPU-heavy decode disappears entirely. Files the device can't decode — and
-everything with `--hwdecode off`, or on the encode-only `amf`/`videotoolbox`
-backends — fall back to software decode, and that combination (full-CPU
-decode running concurrently with the GPU/QSV/NVENC encode block) is the most
-demanding thermally. smelt logs a `resource profile` warning whenever it
-resolves (including on `--dry-run`, before any file is touched). For those
-software-decoded files the fallback remedy is `--decode-threads N`, which
-caps the decoder's own thread count (unlike `--ffmpeg-arg -threads N`, which
-lands after `-i` and only constrains the encoder); it is omitted from the
-command while hardware decode is active.
-
-With hardware decode active, GPU memory becomes the constrained resource
-instead: many concurrent 4K surfaces can exhaust VRAM (or hit NVDEC session
-limits on consumer GeForce cards), which surfaces as per-file failures that
-auto-retry in software — if that happens at scale, lower `--workers`.
-
-For very long files, `--chunk-duration` (optionally with `--chunk-cooldown`)
-bounds the *duration* of any single ffmpeg process instead of its intensity:
-the file is cut into frame-accurate time ranges, each encoded in its own
-process with a cool-down gap between them, and the pieces are joined with
-audio and subtitles taken from the original. It needs roughly the output's
-size in extra free space beside it while a file is in flight.
-
-Beyond that, smelt has no CPU/thermal governor of its own, on any platform —
-`--hwdecode`, `--decode-threads`, `--workers`, and `--chunk-duration` are the
-levers smelt itself gives you;
-everything past that is OS-level throttling, and which tool that means
-depends on what you're running:
-
-```bash
-# systemd-based Linux only (cgroup-enforced, unlike CPU affinity + nice/ionice
-# chained through a shell, which can silently fail to inherit across exec
-# boundaries — verify with `taskset -p $$` inside the actual ffmpeg process
-# if you go that route). Not applicable on non-systemd inits (e.g. Void's
-# runit) or on Windows/macOS.
-systemd-run --scope -p CPUQuota=50% --nice=10 \
-  smelt transcode --src /mnt/media --decode-threads 2 --workers 1
-
-# Lower scheduling + I/O priority only (no hard cap) — Linux only (ionice is
-# util-linux; macOS has `nice` but no `ionice` equivalent)
-nice -n 10 ionice -c2 -n7 smelt transcode --src /mnt/media --decode-threads 2
-
-# macOS: `nice` only (no ionice equivalent)
-nice -n 10 smelt transcode --src /mnt/media --decode-threads 2
-
-# Windows: no direct nice/ionice equivalent; lower the process priority instead
-start /low /wait smelt transcode --src D:\media --decode-threads 2
-```
-
-The `resource profile` warning itself leads with the applicable remedy
-(remove `--hwdecode off`, or a note that the source isn't hw-decodable on the
-resolved backend), then suggests `--decode-threads`/`--workers`
-unconditionally, since those are the only levers guaranteed to exist
-everywhere smelt runs; it adds the `systemd-run` example on top only when
-`systemd-run` is actually found on `$PATH`.
-
-If a run needs to be stopped, prefer `Ctrl-C`/`q` (in the TUI) or `SIGTERM`
-over externally `SIGKILL`-ing the `smelt` process itself. smelt's own
-cancellation path kills the in-flight ffmpeg child and then cleans up the
-in-progress `.transcoded` partial in Go — but `SIGKILL` is not catchable, so
-sending it straight to `smelt` (e.g. `pkill -9` on a whole process-group chain)
-can end the Go process before that cleanup runs, leaving a stray partial file
-behind (`smelt clean` finds and removes these). A hung ffmpeg child can also
-occasionally outlive a first `SIGKILL` attempt (e.g. stuck in
-`futex_do_wait`) and need a second, direct one.
-
----
+See [docs/CONFIG.md](docs/CONFIG.md) for every key. If encoding makes your
+machine too hot or slow, see [docs/HARDWARE.md](docs/HARDWARE.md).
 
 ## Planned / Under Consideration
 
-The core tool targets straightforward container/codec transcoding. Complex
-source material — Dolby Vision, HDR10(+), multi-layer/multi-track editorial
-formats — has failure modes the simple ffmpeg pipeline doesn't handle: a
-naive re-encode silently drops the DV RPU layer or otherwise degrades the
-source. These are real gaps, not oversights, and they're intentionally out of
-scope for now.
-
-Ideas being considered for a later "surgical mode" — a separate,
-explicitly-opted-into path for source-aware handling, distinct from the
-default transcode flow:
-
-- **Dolby Vision passthrough** — extract/inject RPU via `dovi_tool` around
-  the encode (profile 8.1 today; others later) instead of dropping the layer.
-- **HDR10+ dynamic metadata** — HDR10 static metadata (mastering display,
-  MaxCLL/MaxFALL) and colour tags are already preserved on every transcode;
-  HDR10+ per-scene dynamic metadata is not yet carried through.
-- **Source-complexity detection** — probe for these cases up front and warn
-  (or refuse) rather than silently producing a degraded file.
-- Possible shape: a `--preserve-dv` / `--surgical` flag or a dedicated
-  `smelt` subcommand that opts into the extra external-tool pipeline, kept
-  separate from the default single-ffmpeg-invocation flow so the common case
-  stays simple and dependency-light.
-
-Nothing here is scheduled — this is a place to collect ideas before design
-work starts.
-
----
+Dolby Vision layers and HDR10+ per-scene metadata don't survive a re-encode yet.
+A separate, opt-in mode that carries them over with tools such as `dovi_tool` is
+an idea, not a schedule. Encoding across several machines and multiple user
+accounts are out of scope.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [docs/CLI.md](docs/CLI.md) | Every command, every flag, exact `--help` output |
-| [docs/CONFIG.md](docs/CONFIG.md) | `config.yaml` schema — every key, type, default, and example |
-| [docs/TUI.md](docs/TUI.md) | TUI layout, panel descriptions, keybindings |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Internal package map and end-to-end data flow |
-| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Dev setup, test workflow, how to add a transcode profile |
-
----
+| [docs/CLI.md](docs/CLI.md) | Every command and flag |
+| [docs/CONFIG.md](docs/CONFIG.md) | Every `config.yaml` key |
+| [docs/WORKFLOW.md](docs/WORKFLOW.md) | Rules, programs and generated scripts |
+| [docs/TUI.md](docs/TUI.md) | The terminal interface and its keys |
+| [docs/HARDWARE.md](docs/HARDWARE.md) | Keeping laptops and small servers cool |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code fits together |
+| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | Development setup and tests |
 
 ## License
 
-ISC — see [LICENSE](LICENSE).
-
----
+ISC, see [LICENSE](LICENSE).
 
 ## AI Disclosure
 
