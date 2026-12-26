@@ -351,6 +351,9 @@ func containerArgs(spec EncodeSpec) []string {
 func rateControlArgs(spec EncodeSpec) []string {
 	enc := videoEncoder(spec)
 	args := []string{"-c:v", enc}
+	if IsVideoCopy(enc) {
+		return args
+	}
 	crf := strconv.Itoa(spec.CRF)
 	switch spec.Backend {
 	case "nvenc":
@@ -570,7 +573,11 @@ var codecAliases = map[string]string{
 	"avc":  "libx264",
 	"av1":  "libsvtav1",
 	"vp9":  "libvpx-vp9",
+	"copy": "copy",
 }
+
+// IsVideoCopy reports whether codec keeps the video stream untouched.
+func IsVideoCopy(codec string) bool { return strings.EqualFold(codec, "copy") }
 
 func codecFlag(codec string) string {
 	if enc, ok := codecAliases[strings.ToLower(codec)]; ok {

@@ -48,6 +48,9 @@ var (
 // "" for software.
 func ResolveEncoder(ctx context.Context, codec, hwaccel string) (encoder, backend string) {
 	sw := codecFlag(codec)
+	if IsVideoCopy(codec) {
+		return sw, ""
+	}
 	switch strings.ToLower(hwaccel) {
 	case "", "none", "software", "sw":
 		return sw, ""

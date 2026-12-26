@@ -28,7 +28,7 @@ transcode:
   # pin a value (a value set here outranks any --profile, per the precedence at
   # the bottom of this file). Shown values are the built-in defaults.
   #
-  # codec: h265     # target video codec: h264 | h265 | av1 | vp9
+  # codec: h265     # target video codec: h264 | h265 | av1 | vp9 | copy
   # crf: 23         # constant rate factor 0-51; lower = higher quality
   # preset: medium  # ultrafast | fast | medium | slow | veryslow
   #                 # (normalized into the resolved encoder's namespace)

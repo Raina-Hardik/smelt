@@ -20,6 +20,7 @@ transcode each file using ffmpeg with the configured codec, CRF, and preset.
 Jobs run in parallel up to --workers, with progress reported via zerolog.`,
 	Example: `  smelt transcode --src /mnt/media --ext mkv,mp4 --codec h265 --workers 8
   smelt transcode --src /mnt/media --dry-run
+  smelt transcode --src /mnt/media --inplace --codec copy --audio-lang eng --sub-lang eng
   smelt transcode --src /mnt/media --inplace --codec h264 --crf 22 --preset fast
   smelt transcode --src /mnt/media --profile web
   smelt transcode --src /mnt/media --output-dir /mnt/transcoded`,
@@ -148,7 +149,7 @@ func addTranscodeFlags(cmd *cobra.Command) {
 	)
 	cmd.Flags().String(
 		"codec", "h265",
-		"target video codec: h264|h265|av1|vp9",
+		"target video codec: h264|h265|av1|vp9, or copy to leave the video untouched and only change tracks, audio or container; files that would not change are skipped",
 	)
 	cmd.Flags().Int(
 		"crf", 23,

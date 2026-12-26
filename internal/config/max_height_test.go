@@ -30,6 +30,24 @@ func TestMaxHeightValidation(t *testing.T) {
 	}
 }
 
+func TestVideoCopyRejectsEncodeOptions(t *testing.T) {
+	for name, set := range map[string]func(*Config){
+		"max height": func(c *Config) { c.MaxHeight = 1080 },
+		"chunks":     func(c *Config) { c.ChunkDuration = MinChunkDuration },
+		"filter":     func(c *Config) { c.ExtraArgs = []string{"-vf", "scale=-2:720"} },
+	} {
+		c := Defaults()
+		c.Codec = "copy"
+		if err := c.Validate(); err != nil {
+			t.Fatalf("plain copy: %v", err)
+		}
+		set(c)
+		if c.Validate() == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
+
 func TestMobileProfileDownscale(t *testing.T) {
 	t.Cleanup(viper.Reset)
 	viper.Reset()
