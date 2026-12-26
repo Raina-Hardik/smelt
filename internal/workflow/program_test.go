@@ -183,23 +183,6 @@ func TestParseRuleInvalid(t *testing.T) {
 	}
 }
 
-func TestValidateFieldOp(t *testing.T) {
-	valid := []struct{ field, op string }{
-		{"codec", "eq"}, {"codec", "ne"},
-		{"audio", "eq"}, {"audio", "ne"},
-		{"ext", "eq"}, {"ext", "ne"},
-		{"height", "gt"}, {"height", "lt"}, {"height", "ge"}, {"height", "le"},
-		{"width", "gt"}, {"width", "lt"},
-		{"bitrate", "gt"}, {"bitrate", "lt"},
-		{"duration", "gt"}, {"duration", "lt"},
-	}
-	for _, c := range valid {
-		if err := validateFieldOp(c.field, c.op); err != nil {
-			t.Errorf("validateFieldOp(%q, %q) = %v, want nil", c.field, c.op, err)
-		}
-	}
-}
-
 func TestScriptBackwardCompat(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Src = "/mnt/media"

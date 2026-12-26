@@ -14,6 +14,7 @@ import (
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/Raina-Hardik/smelt/internal/scanner"
 	"github.com/Raina-Hardik/smelt/internal/worker"
+	"github.com/Raina-Hardik/smelt/internal/workflow"
 	"github.com/spf13/cobra"
 )
 
@@ -46,21 +47,23 @@ func TestMatchConditionsIntegration(t *testing.T) {
 
 	match := func(path string, args ...string) bool {
 		t.Helper()
+		var conds []workflow.Cond
 		fresh := &cobra.Command{}
-		registerMatchFlags(fresh)
-		fresh.SetContext(t.Context())
+		registerMatchFlags(fresh, &conds)
 		if err := fresh.ParseFlags(args); err != nil {
 			t.Fatal(err)
 		}
-		attrs, err := ffmpeg.ProbeAttrs(t.Context(), path)
-		if err != nil {
-			t.Fatal(err)
+		f := workflow.NewFile(t.Context(), path)
+		for _, c := range conds {
+			ok, err := c.Match(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ok {
+				return false
+			}
 		}
-		ok, err := evalConditions(fresh, attrs, path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ok
+		return true
 	}
 	for _, tc := range []struct {
 		path string

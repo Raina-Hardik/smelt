@@ -965,7 +965,8 @@ Global Flags:
 ## `smelt match`
 
 Test one or more conditions against a single media file. Exits `0` if **all**
-specified conditions are true, `1` otherwise. With no flags, always exits `0`.
+specified conditions are true, `1` otherwise, and `2` if a value is not valid.
+With no flags, always exits `0`.
 Intentionally silent on mismatch — safe to use directly in `if`/`elif` chains
 in generated program scripts.
 
@@ -1000,8 +1001,8 @@ smelt match clip.mp4 --duration-lt 60
 
 ```
 Test one or more conditions against a media file.
-Exits 0 if ALL specified conditions are true, 1 otherwise.
-With no flags, always exits 0.
+Exits 0 if ALL specified conditions are true, 1 otherwise, and 2 if a value is
+not valid. With no flags, always exits 0.
 
 Intended for use in generated program scripts:
 
@@ -1013,45 +1014,8 @@ Intended for use in generated program scripts:
 
 Conditions are AND-combined, and a flag given more than once must hold for
 every value: --codec-ne hevc --codec-ne av1 matches files that are neither.
-The command is intentionally silent on mismatch so it is safe to use in shell
-if/elif chains.
-
-Video conditions:
-  --codec-eq CODEC    video codec equals (e.g. h264, hevc, av1, vp9)
-  --codec-ne CODEC    video codec does not equal
-  --height-gt N       frame height greater than N pixels
-  --height-lt N       frame height less than N pixels
-  --height-ge N       frame height greater than or equal to N pixels
-  --height-le N       frame height less than or equal to N pixels
-  --width-gt N        frame width greater than N pixels
-  --width-lt N        frame width less than N pixels
-  --bitrate-gt N      overall bitrate greater than N kbps
-  --bitrate-lt N      overall bitrate less than N kbps
-
-Audio conditions:
-  --audio-eq CODEC    first audio codec equals (e.g. aac, opus, ac3)
-  --audio-ne CODEC    first audio codec does not equal
-
-Container/file conditions:
-  --ext-eq EXT        file extension equals (without dot, e.g. mkv)
-  --ext-ne EXT        file extension does not equal
-
-Duration conditions:
-  --duration-gt N     duration greater than N seconds
-  --duration-lt N     duration less than N seconds
-
-Size, colour and language conditions:
-  --size-gt SIZE      file larger than SIZE (e.g. 700MB, 5GB, 1.5GiB)
-  --size-lt SIZE      file smaller than SIZE
-  --depth-eq N        video bit depth equals N (8, 10, 12)
-  --depth-gt N        video bit depth greater than N
-  --depth-lt N        video bit depth less than N
-  --hdr-eq KIND       dynamic range is KIND: sdr, hdr10, hlg or dv (Dolby Vision)
-  --hdr-ne KIND       dynamic range is not KIND (--hdr-ne sdr matches any HDR)
-  --audio-lang-eq L   an audio track is in language L (e.g. eng, en, jpn)
-  --audio-lang-ne L   no audio track is tagged with language L
-  --sub-lang-eq L     a subtitle track is in language L
-  --sub-lang-ne L     no subtitle track is tagged with language L
+Each condition is one of the flags below. The command is silent on a mismatch,
+so it is safe to use in shell if/elif chains.
 
 Usage:
   smelt match <file> [flags]
@@ -1063,34 +1027,34 @@ Examples:
   smelt match clip.mp4 --duration-lt 60
 
 Flags:
-      --audio-eq string        first audio codec equals
-      --audio-lang-eq string   an audio track is in this language
-      --audio-lang-ne string   no audio track is tagged with this language
-      --audio-ne string        first audio codec does not equal
-      --bitrate-gt int         overall bitrate > N kbps
-      --bitrate-lt int         overall bitrate < N kbps
-      --codec-eq string        video codec equals
-      --codec-ne string        video codec does not equal
-      --depth-eq int           video bit depth equals N
-      --depth-gt int           video bit depth > N
-      --depth-lt int           video bit depth < N
-      --duration-gt float      duration > N seconds
-      --duration-lt float      duration < N seconds
-      --ext-eq string          file extension equals (without dot)
-      --ext-ne string          file extension does not equal
-      --hdr-eq string          dynamic range is sdr|hdr10|hlg|dv
-      --hdr-ne string          dynamic range is not sdr|hdr10|hlg|dv
-      --height-ge int          height >= N
-      --height-gt int          height greater than N
-      --height-le int          height <= N
-      --height-lt int          height less than N
-  -h, --help[=true|false]      help for match
-      --size-gt string         file size > SIZE, e.g. 5GB
-      --size-lt string         file size < SIZE, e.g. 700MB
-      --sub-lang-eq string     a subtitle track is in this language
-      --sub-lang-ne string     no subtitle track is tagged with this language
-      --width-gt int           width greater than N
-      --width-lt int           width less than N
+      --audio-eq CODEC       first audio codec is CODEC, e.g. aac, opus, ac3
+      --audio-lang-eq LANG   an audio track is in language LANG, e.g. eng, en, jpn
+      --audio-lang-ne LANG   no audio track is tagged with language LANG
+      --audio-ne CODEC       first audio codec is not CODEC
+      --bitrate-gt N         overall bitrate is more than N kbps
+      --bitrate-lt N         overall bitrate is less than N kbps
+      --codec-eq CODEC       video codec is CODEC, e.g. h264, hevc, av1, vp9
+      --codec-ne CODEC       video codec is not CODEC
+      --depth-eq N           video bit depth is N: 8, 10 or 12
+      --depth-gt N           video bit depth is more than N
+      --depth-lt N           video bit depth is less than N
+      --duration-gt N        file is longer than N seconds
+      --duration-lt N        file is shorter than N seconds
+      --ext-eq EXT           file extension is EXT, without the dot, e.g. mkv
+      --ext-ne EXT           file extension is not EXT
+      --hdr-eq KIND          dynamic range is KIND: sdr, hdr10, hlg or dv (Dolby Vision)
+      --hdr-ne KIND          dynamic range is not KIND; --hdr-ne sdr matches any HDR
+      --height-ge N          frame height is at least N pixels
+      --height-gt N          frame height is more than N pixels
+      --height-le N          frame height is at most N pixels
+      --height-lt N          frame height is less than N pixels
+  -h, --help[=true|false]    help for match
+      --size-gt SIZE         file is larger than SIZE, e.g. 700MB, 5GB, 1.5GiB
+      --size-lt SIZE         file is smaller than SIZE
+      --sub-lang-eq LANG     a subtitle track is in language LANG
+      --sub-lang-ne LANG     no subtitle track is tagged with language LANG
+      --width-gt N           frame width is more than N pixels
+      --width-lt N           frame width is less than N pixels
 
 Global Flags:
   -y, --assume-yes[=true|false]   skip confirmation prompts (assume yes) for destructive actions
