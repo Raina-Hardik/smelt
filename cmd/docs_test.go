@@ -39,11 +39,12 @@ func TestCLIDocMatchesHelp(t *testing.T) {
 	}
 	rootCmd.InitDefaultHelpCmd()
 	rootCmd.InitDefaultCompletionCmd()
+	rootCmd.InitDefaultVersionFlag()
 	doc := string(raw)
-	heading := regexp.MustCompile("(?m)^## `smelt ([a-z -]+)`$")
+	heading := regexp.MustCompile("(?m)^## `smelt( [a-z -]+)?`$")
 	documented := map[string]bool{}
 	for _, m := range heading.FindAllStringSubmatch(doc, -1) {
-		name := m[1]
+		name := strings.TrimSpace(m[1])
 		documented[name] = true
 		c, _, err := rootCmd.Find(strings.Fields(name))
 		if err != nil {
@@ -59,7 +60,7 @@ func TestCLIDocMatchesHelp(t *testing.T) {
 		const marker = "### `--help` output\n\n```\n"
 		i := strings.Index(section, marker)
 		if i < 0 {
-			t.Errorf("%s: no --help block", name)
+			t.Errorf("%s: no --help block", c.CommandPath())
 			continue
 		}
 		body := section[i+len(marker):]
@@ -70,14 +71,14 @@ func TestCLIDocMatchesHelp(t *testing.T) {
 			continue
 		}
 		if !*updateDocs {
-			t.Errorf("%s: --help block in docs/CLI.md is out of date; run `just docs-help`", name)
+			t.Errorf("%s: --help block in docs/CLI.md is out of date; run `just docs-help`", c.CommandPath())
 			continue
 		}
 		at := start + i + len(marker)
 		doc = doc[:at] + want + "\n" + doc[at+j:]
 	}
 	for _, c := range rootCmd.Commands() {
-		if !documented[c.Name()] && c.Name() != "help" && c.Name() != "completion" {
+		if !documented[c.Name()] && !c.Hidden && c.Name() != "help" && c.Name() != "completion" {
 			t.Errorf("%s: not documented in docs/CLI.md", c.Name())
 		}
 	}
