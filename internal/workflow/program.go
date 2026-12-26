@@ -3,9 +3,7 @@ package workflow
 import (
 	"cmp"
 	"fmt"
-	"maps"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -229,13 +227,11 @@ func parseRuleLine(line string) (Rule, error) {
 			if len(fields) != 3 {
 				return Rule{}, fmt.Errorf("condition %q: want 'field op value'", part)
 			}
-			if err := validateFieldOp(fields[0], fields[1]); err != nil {
+			c := Cond{Field: fields[0], Op: fields[1], Value: fields[2]}
+			if err := c.Validate(); err != nil {
 				return Rule{}, fmt.Errorf("condition %q: %w", part, err)
 			}
-			if err := validateValue(fields[0], fields[2]); err != nil {
-				return Rule{}, fmt.Errorf("condition %q: %w", part, err)
-			}
-			r.When = append(r.When, Cond{Field: fields[0], Op: fields[1], Value: fields[2]})
+			r.When = append(r.When, c)
 		}
 		line = "do " + after
 	}
@@ -269,74 +265,21 @@ func validateAction(action string) error {
 func renderMatchArgs(conds []Cond) string {
 	var b strings.Builder
 	for _, c := range conds {
-		if flagName := condToFlag(c.Field, c.Op); flagName != "" {
-			b.WriteString(" ")
-			b.WriteString(flagName)
-			b.WriteString(" ")
-			b.WriteString(shellQuote(c.Value))
-		}
+		fmt.Fprintf(&b, " --%s-%s %s", c.Field, c.Op, shellQuote(c.Value))
 	}
 	return b.String()
 }
 
-// validFieldOps enumerates the field/operator combinations smelt match
-// actually registers flags for (see docs/WORKFLOW.md). condToFlag builds
-// "--<field>-<op>" blindly, so an unlisted combo parses fine here but fails
-// at script-run time with "unknown flag" — reject it up front instead.
-var validFieldOps = map[string]map[string]bool{
-	"codec":    {"eq": true, "ne": true},
-	"audio":    {"eq": true, "ne": true},
-	"ext":      {"eq": true, "ne": true},
-	"height":   {"gt": true, "lt": true, "ge": true, "le": true},
-	"width":    {"gt": true, "lt": true},
-	"bitrate":  {"gt": true, "lt": true},
-	"duration": {"gt": true, "lt": true},
-	"size":     {"gt": true, "lt": true},
-	"depth":    {"eq": true, "gt": true, "lt": true},
-	"hdr":      {"eq": true, "ne": true},
-
-	"audio-lang": {"eq": true, "ne": true},
-	"sub-lang":   {"eq": true, "ne": true},
-}
-
-// ValidateRule rejects a Rule containing any field/operator combination
-// smelt match has no flag for. Callers that build Rules outside parseRuleLine
-// (e.g. the server API, which decodes Rules straight from JSON) must call
-// this explicitly — parseRuleLine is the only path that validates otherwise.
+// ValidateRule rejects a Rule with a condition that is not valid. Callers that
+// build Rules outside ParseRule (e.g. the server API, which decodes them
+// straight from JSON) must call this explicitly.
 func ValidateRule(r Rule) error {
 	for _, c := range r.When {
-		if err := validateFieldOp(c.Field, c.Op); err != nil {
+		if err := c.Validate(); err != nil {
 			return fmt.Errorf("condition %q: %w", c.Field+" "+c.Op+" "+c.Value, err)
 		}
-		if err := validateValue(c.Field, c.Value); err != nil {
-			return err
-		}
 	}
 	return nil
-}
-
-// validateFieldOp rejects field/operator combinations smelt match has no
-// flag for, so an invalid --rule fails at `smelt workflow` render time
-// instead of producing a script that errors at run time.
-func validateFieldOp(field, op string) error {
-	ops, known := validFieldOps[field]
-	if !known {
-		return fmt.Errorf("unknown field %q", field)
-	}
-	if !ops[op] {
-		valid := slices.Sorted(maps.Keys(ops))
-		return fmt.Errorf("operator %q not valid for field %q (valid: %s)", op, field, strings.Join(valid, ", "))
-	}
-	return nil
-}
-
-// condToFlag maps a (field, op) pair to the corresponding smelt match flag.
-// Callers must have already validated the combination with validateFieldOp.
-func condToFlag(field, op string) string {
-	if !validFieldOps[field][op] {
-		return ""
-	}
-	return "--" + field + "-" + op
 }
 
 // safeArgRe matches a single shell-inert token: either a bare word of

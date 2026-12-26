@@ -1,44 +1,31 @@
 package cmd
 
 import (
+	"reflect"
 	"testing"
 
-	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
+	"github.com/Raina-Hardik/smelt/internal/workflow"
 	"github.com/spf13/cobra"
 )
 
-func TestMatchChecksEveryRepeatedCondition(t *testing.T) {
-	notModern := []string{"--codec-ne", "hevc", "--codec-ne", "av1"}
-	tests := []struct {
-		name  string
-		codec string
-		args  []string
-		want  bool
-	}{
-		{"neither", "h264", notModern, true},
-		{"first value", "hevc", notModern, false},
-		{"last value", "av1", notModern, false},
-		{"mixed with a single flag", "h264", append([]string{"--height-gt", "2000"}, notModern...), false},
-		{"numbers", "h264", []string{"--height-gt", "2000", "--height-gt", "10"}, false},
-		{"no conditions", "h264", nil, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			c := &cobra.Command{}
-			registerMatchFlags(c)
-			if err := c.ParseFlags(tt.args); err != nil {
-				t.Fatal(err)
-			}
-			got, err := evalConditions(c, &ffmpeg.FileAttrs{VideoCodec: tt.codec, Height: 1080}, "a.mkv")
-			if err != nil || got != tt.want {
-				t.Errorf("got %v, %v; want %v", got, err, tt.want)
-			}
-		})
-	}
-
+func TestMatchFlagsCollectEveryCondition(t *testing.T) {
+	var got []workflow.Cond
 	c := &cobra.Command{}
-	registerMatchFlags(c)
-	if c.ParseFlags([]string{"--height-gt", "tall"}) == nil {
-		t.Error("a bad number was accepted")
+	registerMatchFlags(c, &got)
+	if err := c.ParseFlags([]string{"--codec-ne", "hevc", "--height-gt", "10", "--codec-ne", "av1"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []workflow.Cond{
+		{Field: "codec", Op: "ne", Value: "hevc"},
+		{Field: "height", Op: "gt", Value: "10"},
+		{Field: "codec", Op: "ne", Value: "av1"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %v\nwant %v", got, want)
+	}
+	for _, bad := range [][]string{{"--height-gt", "tall"}, {"--size-gt", "big"}, {"--hdr-eq", "yes"}} {
+		if c.ParseFlags(bad) == nil {
+			t.Errorf("%v was accepted", bad)
+		}
 	}
 }
