@@ -5,6 +5,23 @@ import (
 	"time"
 )
 
+func TestFrameHasRPU(t *testing.T) {
+	for _, c := range []struct {
+		json string
+		want bool
+	}{
+		{`{"frames":[{"side_data_list":[{"side_data_type":"Mastering display metadata"},{"side_data_type":"Dolby Vision RPU Data"}]}]}`, true},
+		{`{"frames":[{"side_data_list":[{"side_data_type":"Dolby Vision Metadata"}]}]}`, true},
+		{`{"frames":[{"side_data_list":[{"side_data_type":"Mastering display metadata"}]}]}`, false},
+		{`{"frames":[]}`, false},
+	} {
+		got, err := frameHasRPU([]byte(c.json))
+		if err != nil || got != c.want {
+			t.Errorf("frameHasRPU(%s) = %v, %v; want %v", c.json, got, err, c.want)
+		}
+	}
+}
+
 func TestProbeReport(t *testing.T) {
 	m, err := parseProbe([]byte(`{
 		"programs": [],

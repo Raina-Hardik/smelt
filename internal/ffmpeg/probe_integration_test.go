@@ -35,11 +35,23 @@ func TestProbeVideoCodecIntegration(t *testing.T) {
 	}
 }
 
+// The fixtures come from scripts/make-dv-fixtures.sh: profile 8.1 RPUs with and
+// without a configuration record.
+func TestProbeDolbyVisionFixtures(t *testing.T) {
+	for _, name := range []string{"dv-p81.mkv", "dv-rpu-only.mkv"} {
+		path := filepath.Join("testdata", name)
+		isDV, err := ProbeDolbyVision(context.Background(), path)
+		if err != nil || !isDV {
+			t.Errorf("ProbeDolbyVision(%s) = %v, %v; want true", name, isDV, err)
+		}
+		if r, err := ProbeRange(context.Background(), path); err != nil || r != RangeDV {
+			t.Errorf("ProbeRange(%s) = %q, %v; want %q", name, r, err, RangeDV)
+		}
+	}
+}
+
 // TestProbeDolbyVisionNegative checks that a plain (non-DV) h264 sample is not
-// flagged. Positive detection (an actual DOVI configuration record) isn't
-// covered here — fabricating a valid DV bitstream is out of scope for a unit
-// test; ProbeDolbyVision's string match was verified manually against a real
-// DV remux (see the field report this flag was added for).
+// flagged.
 func TestProbeDolbyVisionNegative(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "s.mp4")

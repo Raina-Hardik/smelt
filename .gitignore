@@ -10,7 +10,7 @@ smelt-testdata/
 smelt-sample-testcase/
 
 # local dev media (generated samples + their transcoded outputs)
-testdata/
+/testdata/
 
 # dashboard dependencies; ignored here so it holds on branches without ui/
 node_modules/

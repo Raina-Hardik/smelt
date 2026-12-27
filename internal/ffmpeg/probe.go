@@ -99,15 +99,53 @@ func ProbeHealth(ctx context.Context, path string) (*FileHealth, error) {
 	return &FileHealth{HasVideo: m.first("video").Type != "", Duration: m.Format.Duration.duration()}, nil
 }
 
-// ProbeDolbyVision reports whether the primary video stream carries a Dolby
-// Vision configuration record (RPU side data). smelt has no DV passthrough —
-// a plain re-encode silently drops the RPU layer — so this gates the
-// --i-know-this-drops-hdr safety check rather than feeding an encode
-// decision. Errors propagate so callers can choose whether to fail closed or
-// open on an unreadable file.
+// ProbeDolbyVision reports whether the primary video stream is Dolby Vision.
+// smelt has no DV passthrough — a plain re-encode silently drops the RPU layer —
+// so this gates the --i-know-this-drops-hdr safety check rather than feeding an
+// encode decision. Errors propagate so callers can choose whether to fail
+// closed or open on an unreadable file.
 func ProbeDolbyVision(ctx context.Context, path string) (bool, error) {
 	m, err := probe(ctx, path)
-	return err == nil && m.dolbyVision(), err
+	if err != nil {
+		return false, err
+	}
+	if m.dolbyVision() {
+		return true, nil
+	}
+	// Some muxers leave out the configuration record while the stream still
+	// carries RPUs, so the first frame decides for the codecs DV exists in.
+	if c := m.first("video").Codec; c != "hevc" && c != "av1" {
+		return false, nil
+	}
+	out, err := exec.CommandContext(ctx, "ffprobe",
+		"-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1",
+		"-show_entries", "frame_side_data=side_data_type", "-of", "json", path,
+	).Output()
+	if err != nil {
+		return false, err
+	}
+	return frameHasRPU(out)
+}
+
+func frameHasRPU(out []byte) (bool, error) {
+	var r struct {
+		Frames []struct {
+			SideData []struct {
+				Type string `json:"side_data_type"`
+			} `json:"side_data_list"`
+		} `json:"frames"`
+	}
+	if err := json.Unmarshal(out, &r); err != nil {
+		return false, fmt.Errorf("parse ffprobe frames: %w", err)
+	}
+	for _, f := range r.Frames {
+		for _, d := range f.SideData {
+			if strings.HasPrefix(d.Type, "Dolby Vision") {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func (m *mediaInfo) dolbyVision() bool {
