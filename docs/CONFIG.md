@@ -31,6 +31,8 @@ smelt:
   log_level: info             # string — debug | info | warn | error
   log_format: auto            # string — auto | json | pretty
   db: ""                      # string — SQLite history DB path; "" = $XDG_DATA_HOME/smelt/history.db
+  assume_yes: false           # bool   — skip confirmation prompts (-y)
+  run_id: ""                  # string — tracked run to record against (set by generated scripts)
 
 transcode:
   src: ""                     # string   — source directory path (required)
@@ -59,6 +61,43 @@ transcode:
   chunk_cooldown: 0           # duration — pause between segments (e.g. 30s)
   max_temp: off               # string   — off | auto | 50-95 °C; slow down to stay below it (Linux)
   allow_hdr_loss: false       # bool     — required to transcode a detected Dolby Vision source
+  profile: ""                 # string   — named profile to apply (see profiles below)
+  ffmpeg_args: []             # []string — raw ffmpeg arguments, one token per item
+  dry_run: false              # bool     — print the plan without transcoding (transcode, watch)
+
+serve:
+  addr: 127.0.0.1:7700        # string   — listen address
+  scripts_dir: ""             # string   — program scripts and run logs; "" = scripts/ next to the DB
+  max_files: 0                # int      — files at once across all programs; 0 = no limit
+  token_file: ""              # string   — read the API token from this file
+  no_auth: false              # bool     — allow listening beyond loopback without a token
+  notify_on: failure          # string   — failure | always
+  notify_format: auto         # string   — auto | ntfy | discord | json
+
+watch:
+  interval: 5m                # duration — how often to rescan transcode.src
+  once: false                 # bool     — run one pass and exit
+  name: watch                 # string   — run name recorded in the history DB
+
+history:
+  limit: 20                   # int      — records to show
+  failed: false               # bool     — show only failed transcodes
+
+clean:
+  dry_run: false              # bool     — list leftovers without deleting them
+
+workflow:
+  out: ""                     # string   — write the script here; "" = stdout
+  name: ""                    # string   — workflow name
+  schedule: ""                # string   — cron expression (needs out)
+  rules: []                   # []string — rules in manifest syntax, first match wins
+
+each:
+  name: ""                    # string   — run name recorded in the history DB
+
+next:
+  worker: "1"                 # string   — name of the calling worker
+  limit: 0                    # int      — wait while this many files are in progress; 0 = no limit
 
 # Profiles: preconfigured flag sets applied with `smelt transcode --profile <name>`.
 # Built-in profiles (web, web-hevc, archive, av1, mobile) ship in the binary and
@@ -221,6 +260,32 @@ Default path per platform (respects `$XDG_DATA_HOME` on all platforms):
 smelt:
   db: /mnt/media/.smelt-history.db
 ```
+
+#### `smelt.assume_yes`
+
+| Attribute | Value |
+|---|---|
+| Type | `bool` |
+| Default | `false` |
+| CLI flag | `-y`, `--assume-yes` |
+| Env var | `SMELT_ASSUME_YES` |
+
+Skip every confirmation prompt, such as the one before `--inplace` replaces
+originals or `smelt clean` deletes leftovers. For scripts and services with
+nobody to answer.
+
+#### `smelt.run_id`
+
+| Attribute | Value |
+|---|---|
+| Type | `string` |
+| Default | `""` |
+| CLI flag | `--run-id` |
+| Env var | `SMELT_RUN_ID` |
+
+The tracked run that `each`, `next`, `do` and `finish-run` record against.
+Generated scripts set it, and `smelt serve` exports `SMELT_RUN_ID` to the
+scripts it starts. Leave it unset for ordinary use.
 
 ---
 
@@ -808,6 +873,103 @@ transcode:
   allow_hdr_loss: true
 ```
 
+#### `transcode.profile`
+
+| Attribute | Value |
+|---|---|
+| Type | `string` |
+| Default | `""` |
+| CLI flag | `--profile` |
+| Env var | `SMELT_PROFILE` |
+
+Named profile to apply, built-in or from the [`profiles` section](#profiles-section).
+Other `transcode` keys and flags still override what it sets.
+
+#### `transcode.dry_run`
+
+| Attribute | Value |
+|---|---|
+| Type | `bool` |
+| Default | `false` |
+| CLI flag | `--dry-run` (`smelt transcode`, `smelt watch`) |
+| Env var | `SMELT_DRY_RUN` |
+
+Print the plan without transcoding anything. `smelt clean` has its own
+[`clean.dry_run`](#command-sections).
+
+---
+
+### Command sections
+
+Every other flag is read through the same config too, from a section named
+after its command. They follow the same [precedence](#precedence): a flag beats
+its env var, which beats config.yaml. See [CLI.md](CLI.md) for what each flag
+does.
+
+`serve` — `smelt serve`:
+
+| Key | Type | Default | CLI flag | Env var |
+|---|---|---|---|---|
+| `serve.addr` | string | `127.0.0.1:7700` | `--addr` | `SMELT_SERVE_ADDR` |
+| `serve.scripts_dir` | string | `scripts/` next to the DB | `--scripts-dir` | `SMELT_SERVE_SCRIPTS_DIR` |
+| `serve.max_files` | int | `0` | `--max-files` | `SMELT_SERVE_MAX_FILES` |
+| `serve.token_file` | string | `""` | `--token-file` | `SMELT_SERVE_TOKEN_FILE` |
+| `serve.no_auth` | bool | `false` | `--no-auth` | `SMELT_SERVE_NO_AUTH` |
+| `serve.notify_on` | string | `failure` | `--notify-on` | `SMELT_SERVE_NOTIFY_ON` |
+| `serve.notify_format` | string | `auto` | `--notify-format` | `SMELT_SERVE_NOTIFY_FORMAT` |
+
+The API token and the notify URL are secrets, so they have no key: set
+`SMELT_API_TOKEN` (or `serve.token_file`) and `SMELT_NOTIFY_URL`, see
+[Other environment variables](#other-environment-variables).
+
+`watch` — `smelt watch`, which also takes every `transcode` key:
+
+| Key | Type | Default | CLI flag | Env var |
+|---|---|---|---|---|
+| `watch.interval` | duration | `5m` | `--interval` | `SMELT_WATCH_INTERVAL` |
+| `watch.once` | bool | `false` | `--once` | `SMELT_WATCH_ONCE` |
+| `watch.name` | string | `watch` | `--name` | `SMELT_WATCH_NAME` |
+
+`history` — `smelt history`:
+
+| Key | Type | Default | CLI flag | Env var |
+|---|---|---|---|---|
+| `history.limit` | int | `20` | `--limit` | `SMELT_HISTORY_LIMIT` |
+| `history.failed` | bool | `false` | `--failed` | `SMELT_HISTORY_FAILED` |
+
+`clean` — `smelt clean`, which reads `transcode.src` and `transcode.ext` for
+`--src` and `--ext`:
+
+| Key | Type | Default | CLI flag | Env var |
+|---|---|---|---|---|
+| `clean.dry_run` | bool | `false` | `--dry-run` | `SMELT_CLEAN_DRY_RUN` |
+
+`workflow` — `smelt workflow`, which also takes every `transcode` key:
+
+| Key | Type | Default | CLI flag | Env var |
+|---|---|---|---|---|
+| `workflow.out` | string | `""` (stdout) | `-o`, `--out` | `SMELT_WORKFLOW_OUT` |
+| `workflow.name` | string | `""` | `--name` | `SMELT_WORKFLOW_NAME` |
+| `workflow.schedule` | string | `""` | `--schedule` | `SMELT_WORKFLOW_SCHEDULE` |
+| `workflow.rules` | []string | `[]` | `--rule` (repeatable) | none |
+
+`workflow.rules` has no env var: rules contain spaces, which an env var list
+would split on.
+
+`each` and `next` — the script primitives. Generated scripts pass these
+explicitly, so a value here only matters when you call them yourself. `each`
+reads `transcode.src` and `transcode.ext` for `--src` and `--ext`.
+
+| Key | Type | Default | CLI flag | Env var |
+|---|---|---|---|---|
+| `each.name` | string | `""` | `--name` | `SMELT_EACH_NAME` |
+| `next.worker` | string | `1` | `--worker` | `SMELT_NEXT_WORKER` |
+| `next.limit` | int | `0` | `--limit` | `SMELT_NEXT_LIMIT` |
+
+Two kinds of flag are deliberately not settings: `smelt match`'s condition
+flags are the test itself, and `smelt config init --force` decides whether to
+overwrite the config file, so it can't come from that file.
+
 ---
 
 ### `profiles` section
@@ -861,6 +1023,8 @@ profiles:
 
 | Variable | Effect |
 |---|---|
+| `SMELT_API_TOKEN` | API token `smelt serve` requires on every request. A secret, so not a config key; `serve.token_file` reads it from a file instead. |
+| `SMELT_NOTIFY_URL` | Where `smelt serve` sends run reports (ntfy, Discord or any URL taking JSON). A secret, so not a config key. |
 | `SMELT_VAAPI_DEVICE` | Linux only. DRM render node used for VAAPI encode, decode and probing (default `/dev/dri/renderD128`). Not a config key; set it in the environment. |
 
 ---

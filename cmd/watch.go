@@ -14,6 +14,7 @@ import (
 	"github.com/Raina-Hardik/smelt/internal/worker"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 var watchCmd = &cobra.Command{
@@ -52,15 +53,14 @@ func init() {
 		"name", "watch",
 		"name recorded against each pass's run in the history DB",
 	)
-	watchCmd.PreRunE = bindTranscodeFlags
 	rootCmd.AddCommand(watchCmd)
 }
 
 func runWatch(cmd *cobra.Command, _ []string) error {
-	interval, _ := cmd.Flags().GetDuration("interval")
-	once, _ := cmd.Flags().GetBool("once")
-	dryRun, _ := cmd.Flags().GetBool("dry-run")
-	name, _ := cmd.Flags().GetString("name")
+	interval := viper.GetDuration("watch.interval")
+	once := viper.GetBool("watch.once")
+	dryRun := viper.GetBool("transcode.dry_run")
+	name := viper.GetString("watch.name")
 	if !once && interval <= 0 {
 		return exitErr(2, fmt.Errorf("--interval must be > 0 (got %s); use --once for a single pass", interval))
 	}

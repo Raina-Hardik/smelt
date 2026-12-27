@@ -9,7 +9,6 @@ import (
 	"github.com/Raina-Hardik/smelt/internal/worker"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 )
 
 var transcodeCmd = &cobra.Command{
@@ -33,7 +32,6 @@ func init() {
 		"dry-run", false,
 		"print transcode plan without executing anything",
 	)
-	transcodeCmd.PreRunE = bindTranscodeFlags
 
 	rootCmd.AddCommand(transcodeCmd)
 }
@@ -258,51 +256,4 @@ func addTranscodeFlags(cmd *cobra.Command) {
 		"i-know-this-drops-hdr", false,
 		"required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss",
 	)
-}
-
-// bindTranscodeFlags binds the invoked command's flags to viper at run time.
-// It must run in PreRunE (not init) because transcode and tui share the same
-// flag set: binding at init would let whichever command registers last win the
-// global viper key, so a flag set on the other command would be silently ignored.
-func bindTranscodeFlags(cmd *cobra.Command, _ []string) error {
-	binds := []struct{ key, flag string }{
-		{"transcode.src", "src"},
-		{"transcode.ext", "ext"},
-		{"transcode.codec", "codec"},
-		{"transcode.crf", "crf"},
-		{"transcode.preset", "preset"},
-		{"transcode.hwaccel", "hwaccel"},
-		{"transcode.hwdecode", "hwdecode"},
-		{"transcode.audio_codec", "audio-codec"},
-		{"transcode.audio_bitrate", "audio-bitrate"},
-		{"smelt.workers", "workers"},
-		{"transcode.inplace", "inplace"},
-		{"transcode.skip_hardlinked", "skip-hardlinked"},
-		{"transcode.skip_source_codecs", "skip-source-codec"},
-		{"transcode.force", "force"},
-		{"transcode.output_dir", "output-dir"},
-		{"transcode.suffix", "suffix"},
-		{"transcode.to", "to"},
-		{"transcode.profile", "profile"},
-		{"transcode.ffmpeg_args", "ffmpeg-arg"},
-		{"transcode.subs", "subs"},
-		{"transcode.audio_lang", "audio-lang"},
-		{"transcode.sub_lang", "sub-lang"},
-		{"transcode.max_height", "max-height"},
-		{"transcode.only_if_smaller", "only-if-smaller"},
-		{"transcode.decode_threads", "decode-threads"},
-		{"transcode.chunk_duration", "chunk-duration"},
-		{"transcode.chunk_cooldown", "chunk-cooldown"},
-		{"transcode.max_temp", "max-temp"},
-		{"transcode.allow_hdr_loss", "i-know-this-drops-hdr"},
-		{"transcode.dry_run", "dry-run"}, // transcode only; skipped where absent
-	}
-	for _, b := range binds {
-		if f := cmd.Flags().Lookup(b.flag); f != nil {
-			if err := viper.BindPFlag(b.key, f); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
