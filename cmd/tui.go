@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Raina-Hardik/smelt/internal/config"
@@ -49,6 +50,10 @@ func runTUI(cmd *cobra.Command, args []string) error {
 
 	model := tui.New(cfg, cmd.Context(), database)
 	prog := tea.NewProgram(model, tea.WithContext(cmd.Context()))
-	_, err = prog.Run()
+	final, err := prog.Run()
+	if m, ok := final.(tui.Model); ok {
+		model = m
+	}
+	model.Close(10 * time.Second)
 	return err
 }

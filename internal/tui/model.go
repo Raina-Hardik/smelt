@@ -137,6 +137,8 @@ type Model struct {
 	list       list.Model
 	logs       []string
 	events     chan tea.Msg
+	stopped    chan struct{} // closed once the pool goroutine has returned
+	gone       chan struct{} // closed by Close once the UI no longer reads events
 	ctx        context.Context
 	cancel     context.CancelFunc
 	encoder    string // resolved concrete encoder, for the pre-flight screen
@@ -177,6 +179,23 @@ func New(cfg *config.Config, ctx context.Context, database *db.DB) Model {
 		ctx:      ctx,
 		cancel:   cancel,
 		scanning: true,
+		stopped:  make(chan struct{}),
+		gone:     make(chan struct{}),
+	}
+}
+
+// Close runs after the program exits. It cancels any jobs still running and,
+// if a run started, waits up to timeout for the workers to remove their
+// partial files, so a force-quit doesn't leave .transcoded artifacts behind.
+func (m Model) Close(timeout time.Duration) {
+	m.cancel()
+	close(m.gone)
+	if !m.started {
+		return
+	}
+	select {
+	case <-m.stopped:
+	case <-time.After(timeout):
 	}
 }
 
@@ -240,12 +259,19 @@ func (m Model) resolveCmd() tea.Cmd {
 // (in handlePreflightKey) first, so p can later toggle its pause state.
 func (m Model) launch() {
 	pool := m.pool
+	send := func(msg tea.Msg) {
+		select {
+		case m.events <- msg:
+		case <-m.gone:
+		}
+	}
 	go func() {
+		defer close(m.stopped)
 		pool.RunWithCallbacks(m.ctx, m.files,
-			func(ev ffmpeg.ProgressEvent) { m.events <- progressMsg{ev: ev} },
-			func(f scanner.MediaFile, err error) { m.events <- completeMsg{file: f, err: err} },
+			func(ev ffmpeg.ProgressEvent) { send(progressMsg{ev: ev}) },
+			func(f scanner.MediaFile, err error) { send(completeMsg{file: f, err: err}) },
 		)
-		m.events <- allDoneMsg{}
+		send(allDoneMsg{})
 	}()
 }
 
@@ -874,7 +900,7 @@ func (m Model) helpView() string {
 		{"enter / s", "start the run (pre-flight screen only)"},
 		{"p", "pause / resume starting new jobs (running jobs continue)"},
 		{"q / Ctrl+C", "cancel active jobs, wait for cleanup, then quit"},
-		{"Q", "force-quit immediately (cancels jobs, skips waiting)"},
+		{"Q", "quit now; jobs are cancelled and partial files still removed"},
 		{"↑ / k", "move selection up in the file queue"},
 		{"↓ / j", "move selection down in the file queue"},
 		{"?", "toggle this help"},
