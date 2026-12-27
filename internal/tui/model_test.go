@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Raina-Hardik/smelt/internal/config"
@@ -521,5 +522,28 @@ func TestAdjustHWDecodeToggles(t *testing.T) {
 	out, _ = out.(Model).adjust(+1)
 	if got := out.(Model).cfg.HWDecode; got != "auto" {
 		t.Errorf("hwdecode wraps to %q, want auto", got)
+	}
+}
+
+func TestCloseCancelsAndWaitsForWorkers(t *testing.T) {
+	m := newTestModel(t, "/a.mkv")
+	m.Close(time.Hour)
+	if m.ctx.Err() == nil {
+		t.Error("Close left the jobs' context running")
+	}
+
+	m = running(newTestModel(t, "/a.mkv"))
+	go func() { time.Sleep(20 * time.Millisecond); close(m.stopped) }()
+	start := time.Now()
+	m.Close(time.Hour)
+	if d := time.Since(start); d < 20*time.Millisecond || d > time.Second {
+		t.Errorf("Close returned after %v; want it to wait for the workers and no longer", d)
+	}
+
+	m = running(newTestModel(t, "/a.mkv"))
+	start = time.Now()
+	m.Close(30 * time.Millisecond)
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("Close ignored its timeout: %v", d)
 	}
 }
