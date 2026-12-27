@@ -21,7 +21,11 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
+  # GitHub's hosted macOS runners are short of machines and sometimes cancel a
+  # job that never got one, so macOS runs after merge and never gates a PR or a
+  # release.
   test-macos:
+    if: github.event_name == 'push'
     permissions:
       contents: read
     runs-on: macos-latest
@@ -169,7 +173,7 @@ jobs:
 
   release-create:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, test-macos, test-windows, build-bsd, lint, integration, integration-alpine, vuln, ui]
+    needs: [test, test-windows, build-bsd, lint, integration, integration-alpine, vuln, ui]
     permissions:
       contents: write
     runs-on: ubuntu-latest
