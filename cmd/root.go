@@ -123,6 +123,7 @@ var envVarBindings = map[string]string{
 	"transcode.suffix":             "SMELT_SUFFIX",
 	"transcode.decode_threads":     "SMELT_DECODE_THREADS",
 	"transcode.allow_hdr_loss":     "SMELT_ALLOW_HDR_LOSS",
+	"transcode.keep_dynamic_hdr":   "SMELT_KEEP_DYNAMIC_HDR",
 	"transcode.chunk_duration":     "SMELT_CHUNK_DURATION",
 	"transcode.chunk_cooldown":     "SMELT_CHUNK_COOLDOWN",
 	"transcode.max_temp":           "SMELT_MAX_TEMP",

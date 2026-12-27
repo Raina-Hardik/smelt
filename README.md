@@ -30,7 +30,7 @@ web dashboard, and it can keep a library tidy on a schedule.
 - `--only-if-smaller` keeps the original when an encode didn't shrink it, and doesn't try again
 - Finished files are skipped, so any run can be repeated or scheduled
 - HDR10 and HLG metadata, chapters, subtitles and embedded fonts are preserved
-- Dolby Vision files are left alone unless you say otherwise
+- Dolby Vision and HDR10+ survive a re-encode with `--keep-dynamic-hdr`, even on hardware encoders; otherwise Dolby Vision files are left alone unless you say so
 - `--skip-hardlinked` spares files that a torrent client is still seeding
 
 **Automation**
@@ -184,12 +184,9 @@ profiles:
 See [docs/CONFIG.md](docs/CONFIG.md) for every key. If encoding makes your
 machine too hot or slow, see [docs/HARDWARE.md](docs/HARDWARE.md).
 
-## Planned / Under Consideration
+## Out of scope
 
-Dolby Vision layers and HDR10+ per-scene metadata don't survive a re-encode yet.
-A separate, opt-in mode that carries them over with tools such as `dovi_tool` is
-an idea, not a schedule. Encoding across several machines and multiple user
-accounts are out of scope.
+Encoding across several machines and multiple user accounts are out of scope.
 
 ## Documentation
 

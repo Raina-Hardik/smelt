@@ -5,19 +5,21 @@ import (
 	"time"
 )
 
-func TestFrameHasRPU(t *testing.T) {
+func TestFrameDynamicHDR(t *testing.T) {
 	for _, c := range []struct {
-		json string
-		want bool
+		json     string
+		dv, plus bool
 	}{
-		{`{"frames":[{"side_data_list":[{"side_data_type":"Mastering display metadata"},{"side_data_type":"Dolby Vision RPU Data"}]}]}`, true},
-		{`{"frames":[{"side_data_list":[{"side_data_type":"Dolby Vision Metadata"}]}]}`, true},
-		{`{"frames":[{"side_data_list":[{"side_data_type":"Mastering display metadata"}]}]}`, false},
-		{`{"frames":[]}`, false},
+		{`{"frames":[{"side_data_list":[{"side_data_type":"Mastering display metadata"},{"side_data_type":"Dolby Vision RPU Data"}]}]}`, true, false},
+		{`{"frames":[{"side_data_list":[{"side_data_type":"Dolby Vision Metadata"}]}]}`, true, false},
+		{`{"frames":[{"side_data_list":[{"side_data_type":"HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"}]}]}`, false, true},
+		{`{"frames":[{"side_data_list":[{"side_data_type":"Dolby Vision RPU Data"},{"side_data_type":"HDR Dynamic Metadata SMPTE2094-40 (HDR10+)"}]}]}`, true, true},
+		{`{"frames":[{"side_data_list":[{"side_data_type":"Mastering display metadata"}]}]}`, false, false},
+		{`{"frames":[]}`, false, false},
 	} {
-		got, err := frameHasRPU([]byte(c.json))
-		if err != nil || got != c.want {
-			t.Errorf("frameHasRPU(%s) = %v, %v; want %v", c.json, got, err, c.want)
+		dv, plus, err := frameDynamicHDR([]byte(c.json))
+		if err != nil || dv != c.dv || plus != c.plus {
+			t.Errorf("frameDynamicHDR(%s) = %v, %v, %v; want %v, %v", c.json, dv, plus, err, c.dv, c.plus)
 		}
 	}
 }

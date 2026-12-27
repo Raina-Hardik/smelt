@@ -22,16 +22,24 @@ const (
 	chunkMarker    = ffmpeg.ChunkMarker
 )
 
+// workDirMarkers maps each kind of work directory smelt leaves next to a
+// transient file to the marker proving smelt made it.
+var workDirMarkers = map[string]string{
+	chunkDirSuffix:             chunkMarker,
+	ffmpeg.DynamicHDRDirSuffix: ffmpeg.DynamicHDRMarker,
+}
+
 var cleanCmd = &cobra.Command{
 	Use:   "clean",
 	Short: "Remove leftover .transcoded partial artifacts from interrupted runs",
 	Long: `Remove leftover .transcoded partial artifacts from interrupted transcode runs.
 
 When smelt is killed mid-encode (SIGKILL, power loss, OOM) the transient
-working file (<name>.transcoded<ext>) is not cleaned up, nor is the segment
-work directory (<name>.transcoded.<ext>.chunks, identified by a marker file
-inside it) that --chunk-duration creates. This command scans --src for those
-and deletes them. Use --dry-run first to preview.`,
+working file (<name>.transcoded<ext>) is not cleaned up, nor are the work
+directories next to it, identified by a marker file inside: the segments
+--chunk-duration creates (<name>.transcoded.<ext>.chunks) and the scratch
+files --keep-dynamic-hdr uses (<name>.transcoded.<ext>.hdr). This command
+scans --src for those and deletes them. Use --dry-run first to preview.`,
 	Example: `  smelt clean --src /mnt/media --dry-run
   smelt clean --src /mnt/media
   smelt clean --src /mnt/media --ext mkv`,
@@ -76,10 +84,12 @@ func runClean(cmd *cobra.Command, _ []string) error {
 			return nil
 		}
 		if d.IsDir() {
-			if strings.HasSuffix(d.Name(), chunkDirSuffix) {
-				if _, err := os.Stat(filepath.Join(path, chunkMarker)); err == nil {
-					found = append(found, path)
-					return filepath.SkipDir
+			for suffix, marker := range workDirMarkers {
+				if strings.HasSuffix(d.Name(), suffix) {
+					if _, err := os.Stat(filepath.Join(path, marker)); err == nil {
+						found = append(found, path)
+						return filepath.SkipDir
+					}
 				}
 			}
 			return nil

@@ -31,6 +31,8 @@ var lookPath = exec.LookPath
 // retry-once path are testable without spawning ffmpeg/ffprobe.
 var (
 	ffmpegRun         = ffmpeg.Run
+	reinject          = ffmpeg.Reinject
+	probeDynamicHDR   = ffmpeg.ProbeDynamicHDR
 	probeAttrs        = ffmpeg.ProbeAttrs
 	probeHDR          = ffmpeg.ProbeHDR
 	probeHealth       = ffmpeg.ProbeHealth
@@ -400,6 +402,9 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 			}
 		}
 	}
+	if err == nil {
+		err = p.keepDynamicHDR(ctx, f, tmp)
+	}
 	if err != nil {
 		p.record(ctx, f, dst, spec, time.Since(start), err)
 		return err
@@ -441,6 +446,28 @@ func (p *Pool) transcode(ctx context.Context, f scanner.MediaFile, onProgress fu
 		return fmt.Errorf("rename %s -> %s: %w", tmp, dst, err)
 	}
 	p.record(ctx, f, dst, spec, time.Since(start), nil)
+	return nil
+}
+
+// keepDynamicHDR re-inserts the source's Dolby Vision and HDR10+ metadata into
+// the encode at tmp under --keep-dynamic-hdr. Plan has already blocked files
+// whose metadata can't be kept, unless the user accepted losing it.
+func (p *Pool) keepDynamicHDR(ctx context.Context, f scanner.MediaFile, tmp string) error {
+	if !p.cfg.KeepDynamicHDR || ffmpeg.IsVideoCopy(p.cfg.Codec) {
+		return nil
+	}
+	d, err := probeDynamicHDR(ctx, f.Path)
+	if err != nil || !d.Any() {
+		return nil
+	}
+	if problem := keepProblem(d, f, p.cfg); problem != "" {
+		log.Warn().Str("file", f.Path).Msg("dropped dynamic HDR metadata: " + problem)
+		return nil
+	}
+	log.Info().Str("file", f.Path).Str("metadata", d.Kinds()).Msg("re-inserting dynamic HDR metadata")
+	if err := reinject(ctx, f.Path, tmp, d); err != nil {
+		return fmt.Errorf("keep %s metadata: %w", d.Kinds(), err)
+	}
 	return nil
 }
 
@@ -737,11 +764,10 @@ func (p *Pool) record(ctx context.Context, f scanner.MediaFile, dst string, spec
 // probe each file's video codec and drop those already in the target codec.
 // cfg.Force disables all skipping. database may be nil (disables DB-based skip).
 //
-// Unless cfg.AllowHDRLoss, every remaining candidate is also probed for a
-// Dolby Vision RPU; smelt has no DV passthrough, so a plain re-encode would
-// silently drop it. Matches are excluded and counted in blocked rather than
-// silently degraded — the caller should surface that count so the user can
-// re-run with --i-know-this-drops-hdr once they've made that call knowingly.
+// Every remaining candidate is also checked with BlockReason: a file whose
+// Dolby Vision or HDR10+ metadata would be lost without the user's say-so is
+// excluded and counted in blocked rather than silently degraded, and the
+// reason is logged.
 func Plan(ctx context.Context, files []scanner.MediaFile, cfg *config.Config, database *db.DB) (todo []scanner.MediaFile, skipped, blocked int) {
 	if cfg.InPlace {
 		// Never treat smelt's own transient artifacts (a partial from an
@@ -817,24 +843,84 @@ func Plan(ctx context.Context, files []scanner.MediaFile, cfg *config.Config, da
 		todo = changing
 	}
 
-	if cfg.AllowHDRLoss {
-		return todo, skipped, 0
-	}
 	kept := todo[:0]
 	for _, f := range todo {
-		// Copying the video keeps the Dolby Vision layer, and mkv can describe it.
-		if ffmpeg.IsVideoCopy(cfg.Codec) && strings.EqualFold(filepath.Ext(OutputPath(f, cfg)), ".mkv") {
-			kept = append(kept, f)
-			continue
-		}
-		if isDV, err := ffmpeg.ProbeDolbyVision(ctx, f.Path); err == nil && isDV {
+		if reason := BlockReason(ctx, f, cfg); reason != "" {
 			blocked++
-			log.Warn().Str("file", f.Path).Msg("blocked: Dolby Vision source; re-encode would silently drop the RPU layer — pass --i-know-this-drops-hdr to proceed anyway")
+			log.Warn().Str("file", f.Path).Msg("blocked: " + reason)
 			continue
 		}
 		kept = append(kept, f)
 	}
 	return kept, skipped, blocked
+}
+
+// BlockReason says why f must not be transcoded under cfg, or "" if it may.
+// A file is blocked when the encode would drop its Dolby Vision layer, or its
+// Dolby Vision or HDR10+ metadata under --keep-dynamic-hdr, without
+// --i-know-this-drops-hdr. An unreadable file is not blocked: the encode
+// reports what is wrong with it.
+func BlockReason(ctx context.Context, f scanner.MediaFile, cfg *config.Config) string {
+	if !cfg.KeepDynamicHDR && cfg.AllowHDRLoss {
+		return ""
+	}
+	// Copying the video keeps the Dolby Vision layer, and mkv can describe it.
+	if ffmpeg.IsVideoCopy(cfg.Codec) && strings.EqualFold(filepath.Ext(OutputPath(f, cfg)), ".mkv") {
+		return ""
+	}
+	d, err := probeDynamicHDR(ctx, f.Path)
+	if err != nil || !d.Any() {
+		return ""
+	}
+	if cfg.KeepDynamicHDR && !ffmpeg.IsVideoCopy(cfg.Codec) {
+		problem := keepProblem(d, f, cfg)
+		if problem == "" || cfg.AllowHDRLoss {
+			return ""
+		}
+		return problem + " (re-encode without it with --i-know-this-drops-hdr)"
+	}
+	if d.DolbyVision && !cfg.AllowHDRLoss {
+		return "Dolby Vision source; re-encoding drops the Dolby Vision layer — keep it with --keep-dynamic-hdr, or pass --i-know-this-drops-hdr to proceed anyway"
+	}
+	return ""
+}
+
+// DynamicHDRPlan says which dynamic HDR metadata f carries that the encode
+// will keep, and which it will drop, for a dry run to report.
+func DynamicHDRPlan(ctx context.Context, f scanner.MediaFile, cfg *config.Config) (keep, drop string) {
+	if ffmpeg.IsVideoCopy(cfg.Codec) {
+		return "", ""
+	}
+	d, err := probeDynamicHDR(ctx, f.Path)
+	if err != nil || !d.Any() {
+		return "", ""
+	}
+	if cfg.KeepDynamicHDR && keepProblem(d, f, cfg) == "" {
+		return d.Kinds(), ""
+	}
+	return "", d.Kinds()
+}
+
+// keepProblem says why --keep-dynamic-hdr can't keep d's metadata for f, or ""
+// if it can.
+func keepProblem(d ffmpeg.DynamicHDR, f scanner.MediaFile, cfg *config.Config) string {
+	kinds := d.Kinds()
+	if d.Codec != "hevc" {
+		return fmt.Sprintf("%s metadata in a %s source can't be kept, only in h265 sources", kinds, d.Codec)
+	}
+	if d.DolbyVision && d.DVProfile == 5 {
+		return "Dolby Vision profile 5 can't be kept: its picture is not HDR10 or SDR underneath"
+	}
+	if ext := filepath.Ext(OutputPath(f, cfg)); !ffmpeg.CanKeepDynamicHDR(ext) {
+		return fmt.Sprintf("%s metadata can't be kept in a %s file, only in mkv or mp4", kinds, strings.TrimPrefix(ext, "."))
+	}
+	if d.DolbyVision && cfg.MaxHeight > 0 && d.Height > cfg.MaxHeight {
+		return "Dolby Vision can't be kept when --max-height downscales the video"
+	}
+	if missing := ffmpeg.MissingTools(d.Tools()); len(missing) > 0 {
+		return fmt.Sprintf("keeping %s metadata needs %s on $PATH", kinds, strings.Join(missing, ", "))
+	}
+	return ""
 }
 
 // planInplace keeps only files that aren't already in the target codec. The

@@ -32,7 +32,8 @@ type stream struct {
 	StartTime seconds           `json:"start_time"`
 	Tags      map[string]string `json:"tags"`
 	SideData  []struct {
-		Type string `json:"side_data_type"`
+		Type      string `json:"side_data_type"`
+		DVProfile int    `json:"dv_profile"`
 	} `json:"side_data_list"`
 }
 
@@ -47,7 +48,7 @@ func (s seconds) float() float64 {
 func (s seconds) duration() time.Duration { return time.Duration(s.float() * float64(time.Second)) }
 
 const probeEntries = "stream=codec_type,codec_name,profile,pix_fmt,width,height,start_time" +
-	":stream_tags=language:stream_side_data=side_data_type:format=duration,start_time,bit_rate"
+	":stream_tags=language:stream_side_data=side_data_type,dv_profile:format=duration,start_time,bit_rate"
 
 // probe reads path's streams and container. An error means that ffprobe could
 // not open the file.
@@ -100,34 +101,76 @@ func ProbeHealth(ctx context.Context, path string) (*FileHealth, error) {
 }
 
 // ProbeDolbyVision reports whether the primary video stream is Dolby Vision.
-// smelt has no DV passthrough — a plain re-encode silently drops the RPU layer —
-// so this gates the --i-know-this-drops-hdr safety check rather than feeding an
-// encode decision. Errors propagate so callers can choose whether to fail
-// closed or open on an unreadable file.
+// A plain re-encode drops the RPU layer, so this gates the
+// --i-know-this-drops-hdr safety check. Errors propagate so callers can choose
+// whether to fail closed or open on an unreadable file.
 func ProbeDolbyVision(ctx context.Context, path string) (bool, error) {
+	d, err := ProbeDynamicHDR(ctx, path)
+	return d.DolbyVision, err
+}
+
+// DynamicHDR is the per-frame HDR metadata a source's primary video stream
+// carries, which a plain re-encode drops.
+type DynamicHDR struct {
+	DolbyVision bool
+	DVProfile   int // from the configuration record; 0 when the file has none
+	HDR10Plus   bool
+	Codec       string // the stream's codec, e.g. hevc
+	Height      int
+}
+
+// Any reports whether the stream carries Dolby Vision or HDR10+ metadata.
+func (d DynamicHDR) Any() bool { return d.DolbyVision || d.HDR10Plus }
+
+// Kinds names the metadata present, e.g. "Dolby Vision and HDR10+".
+func (d DynamicHDR) Kinds() string {
+	switch {
+	case d.DolbyVision && d.HDR10Plus:
+		return "Dolby Vision and HDR10+"
+	case d.DolbyVision:
+		return "Dolby Vision"
+	case d.HDR10Plus:
+		return "HDR10+"
+	}
+	return ""
+}
+
+// ProbeDynamicHDR reads the configuration record and the first frame's side
+// data. The frame decides too because some muxers leave out the Dolby Vision
+// configuration record while the stream still carries RPUs, and HDR10+ only
+// ever shows on frames.
+func ProbeDynamicHDR(ctx context.Context, path string) (DynamicHDR, error) {
 	m, err := probe(ctx, path)
 	if err != nil {
-		return false, err
+		return DynamicHDR{}, err
 	}
-	if m.dolbyVision() {
-		return true, nil
+	v := m.first("video")
+	d := DynamicHDR{Codec: v.Codec, Height: int(v.Height)}
+	for _, sd := range v.SideData {
+		if sd.Type == "DOVI configuration record" {
+			d.DolbyVision, d.DVProfile = true, sd.DVProfile
+		}
 	}
-	// Some muxers leave out the configuration record while the stream still
-	// carries RPUs, so the first frame decides for the codecs DV exists in.
-	if c := m.first("video").Codec; c != "hevc" && c != "av1" {
-		return false, nil
+	if v.Codec != "hevc" && v.Codec != "av1" {
+		return d, nil
 	}
 	out, err := exec.CommandContext(ctx, "ffprobe",
 		"-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1",
 		"-show_entries", "frame_side_data=side_data_type", "-of", "json", path,
 	).Output()
 	if err != nil {
-		return false, err
+		return DynamicHDR{}, err
 	}
-	return frameHasRPU(out)
+	dv, plus, err := frameDynamicHDR(out)
+	if err != nil {
+		return DynamicHDR{}, err
+	}
+	d.DolbyVision = d.DolbyVision || dv
+	d.HDR10Plus = plus
+	return d, nil
 }
 
-func frameHasRPU(out []byte) (bool, error) {
+func frameDynamicHDR(out []byte) (dv, hdr10plus bool, err error) {
 	var r struct {
 		Frames []struct {
 			SideData []struct {
@@ -136,16 +179,15 @@ func frameHasRPU(out []byte) (bool, error) {
 		} `json:"frames"`
 	}
 	if err := json.Unmarshal(out, &r); err != nil {
-		return false, fmt.Errorf("parse ffprobe frames: %w", err)
+		return false, false, fmt.Errorf("parse ffprobe frames: %w", err)
 	}
 	for _, f := range r.Frames {
 		for _, d := range f.SideData {
-			if strings.HasPrefix(d.Type, "Dolby Vision") {
-				return true, nil
-			}
+			dv = dv || strings.HasPrefix(d.Type, "Dolby Vision")
+			hdr10plus = hdr10plus || strings.Contains(d.Type, "HDR10+")
 		}
 	}
-	return false, nil
+	return dv, hdr10plus, nil
 }
 
 func (m *mediaInfo) dolbyVision() bool {

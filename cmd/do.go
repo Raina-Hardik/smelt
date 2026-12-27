@@ -30,8 +30,9 @@ Subcommands:
   check       run a health check on the file (exits 1 if corrupt)
 
 The transcode subcommand applies the same per-file checks as smelt transcode:
-an up-to-date file is skipped (see --force), and a Dolby Vision source is left
-untouched unless --i-know-this-drops-hdr is given. Both exit 0.`,
+an up-to-date file is skipped (see --force), and a file whose Dolby Vision or
+HDR10+ metadata would be lost is left untouched (see --keep-dynamic-hdr and
+--i-know-this-drops-hdr). Both exit 0.`,
 	Example: `  smelt do movie.mkv transcode --codec h265 --crf 23 -y
   smelt do movie.mkv check`,
 	Args:         cobra.MinimumNArgs(2),
@@ -97,7 +98,7 @@ func doTranscode(cmd *cobra.Command, path string) error {
 	files, _, blocked := worker.Plan(cmd.Context(), []scanner.MediaFile{f}, cfg, database)
 	if blocked > 0 {
 		// Plan already logged why; the file is left untouched.
-		skip("Dolby Vision source: re-encoding would drop the DV layer (allow with --i-know-this-drops-hdr)")
+		skip(worker.BlockReason(cmd.Context(), f, cfg))
 		return nil
 	}
 	if len(files) == 0 && cfg.InPlace && cfg.SkipHardlinked && f.Links > 1 {

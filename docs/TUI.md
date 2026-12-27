@@ -115,8 +115,8 @@ on that screen, for two distinct reasons:
   every encode the TUI starts (see [CLI.md](CLI.md)); they have no on-screen
   control.
 - **Determines which files are even in the queue.** `--ext`, `--force`,
-  `--skip-hardlinked`, `--skip-source-codec`, `--profile`, `--ffmpeg-arg`, and
-  `--i-know-this-drops-hdr` all act during the background scan/plan, before
+  `--skip-hardlinked`, `--skip-source-codec`, `--profile`, `--ffmpeg-arg`,
+  `--keep-dynamic-hdr` and `--i-know-this-drops-hdr` all act during the background scan/plan, before
   the pre-flight screen ever appears (`worker.Plan`, run once in `Init`).
   Changing them afterward would be a dead control: the file list
   (`m.files`) is fixed at that point, so toggling e.g.
