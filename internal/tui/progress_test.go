@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"charm.land/lipgloss/v2"
 	"github.com/Raina-Hardik/smelt/internal/scanner"
-	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestActiveFileNamesKeepWholeCharactersAndAlign(t *testing.T) {
@@ -20,5 +22,12 @@ func TestActiveFileNamesKeepWholeCharactersAndAlign(t *testing.T) {
 		} else {
 			width = w
 		}
+	}
+}
+
+func TestActiveFileShowsPercentOnce(t *testing.T) {
+	row := renderActiveFile(fileItem{file: scanner.MediaFile{Path: "/m/a.mkv"}, percent: 0.42, prog: newProgressBar()})
+	if n := strings.Count(ansi.Strip(row), "%"); n != 1 {
+		t.Errorf("percent shown %d times in %q", n, ansi.Strip(row))
 	}
 }

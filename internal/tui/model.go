@@ -9,15 +9,15 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/list"
+	"charm.land/bubbles/v2/progress"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/db"
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/Raina-Hardik/smelt/internal/scanner"
 	"github.com/Raina-Hardik/smelt/internal/worker"
-	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/progress"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 // ── message types ────────────────────────────────────────────────────────────
@@ -202,7 +202,7 @@ func (m *Model) initFileItems(files []scanner.MediaFile) {
 func (m Model) Init() tea.Cmd {
 	// Both commands run concurrently off the UI goroutine. The scan+plan result
 	// arrives as scanDoneMsg; the encoder probe as resolvedMsg.
-	return tea.Batch(m.resolveCmd(), m.scanCmd())
+	return tea.Batch(m.resolveCmd(), m.scanCmd(), tea.RequestBackgroundColor)
 }
 
 // scanCmd walks the source directory and builds the transcode plan off-thread.
@@ -252,7 +252,7 @@ func (m Model) launch() {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.handleKey(msg)
 
 	case tea.WindowSizeMsg:
@@ -317,14 +317,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.logs = append(m.logs, fmt.Sprintf("all done — %d ok, %d failed", m.done, m.errCount))
 		return m, nil
 
+	case tea.BackgroundColorMsg:
+		// v2 components no longer detect the terminal background themselves.
+		dark := msg.IsDark()
+		d := list.NewDefaultDelegate()
+		d.Styles = list.NewDefaultItemStyles(dark)
+		m.list.SetDelegate(d)
+		m.list.Styles = list.DefaultStyles(dark)
+		return m, nil
+
 	case progress.FrameMsg:
 		var cmds []tea.Cmd
 		for i := range m.fileItems {
 			if m.fileItems[i].status == statusActive {
-				pm, cmd := m.fileItems[i].prog.Update(msg)
-				if p, ok := pm.(progress.Model); ok {
-					m.fileItems[i].prog = p
-				}
+				var cmd tea.Cmd
+				m.fileItems[i].prog, cmd = m.fileItems[i].prog.Update(msg)
 				cmds = append(cmds, cmd)
 			}
 		}
@@ -336,7 +343,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// The help overlay toggles from any phase and swallows other keys.
 	switch msg.String() {
 	case "?":
@@ -359,7 +366,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // handlePreflightKey runs before any job has started: navigate fields, adjust
 // values, then start or abort. q/Ctrl+C always work; everything else is gated
 // on the scan having completed successfully.
-func (m Model) handlePreflightKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handlePreflightKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q", "ctrl+c":
 		m.quitting = true
@@ -494,7 +501,7 @@ func reconcilePreset(backend, encoder, cur string) string {
 }
 
 // handleRunningKey runs once the pool has started.
-func (m Model) handleRunningKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m Model) handleRunningKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c", "q":
 		// Nothing left running — quit immediately. The pool already drained, so
@@ -572,7 +579,13 @@ func (m Model) handleComplete(msg completeMsg) (tea.Model, tea.Cmd) {
 	return m, listenForEvent(m.events)
 }
 
-func (m Model) View() string {
+func (m Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	return v
+}
+
+func (m Model) render() string {
 	if m.quitting {
 		return ""
 	}
