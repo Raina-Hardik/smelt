@@ -49,8 +49,8 @@ func runHistory(cmd *cobra.Command, _ []string) error {
 	}
 	defer func() { _ = database.Close() }()
 
-	limit, _ := cmd.Flags().GetInt("limit")
-	failedOnly, _ := cmd.Flags().GetBool("failed")
+	limit := viper.GetInt("history.limit")
+	failedOnly := viper.GetBool("history.failed")
 
 	records, err := database.Recent(limit, failedOnly)
 	if err != nil {

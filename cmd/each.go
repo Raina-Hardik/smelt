@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 
+	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/scanner"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
@@ -38,9 +39,9 @@ func init() {
 }
 
 func runEach(cmd *cobra.Command, _ []string) error {
-	src, _ := cmd.Flags().GetString("src")
-	ext, _ := cmd.Flags().GetStringSlice("ext")
-	name, _ := cmd.Flags().GetString("name")
+	cfg := config.Load()
+	src, ext := cfg.Src, cfg.Ext
+	name := viper.GetString("each.name")
 	runID := viper.GetString("smelt.run_id")
 
 	files, err := scanner.Scan(src, ext)

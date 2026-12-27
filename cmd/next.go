@@ -38,8 +38,8 @@ func init() {
 }
 
 func runNext(cmd *cobra.Command, _ []string) error {
-	worker, _ := cmd.Flags().GetString("worker")
-	limit, _ := cmd.Flags().GetInt("limit")
+	worker := viper.GetString("next.worker")
+	limit := viper.GetInt("next.limit")
 	runID := viper.GetString("smelt.run_id")
 	if runID == "" || worker == "" {
 		return exitErr(2, errors.New("next requires --run-id and a non-empty --worker"))

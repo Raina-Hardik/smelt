@@ -20,6 +20,9 @@ func TestNextHandsOutFilesThenExitsOne(t *testing.T) {
 	_ = d.StartRun("r", "", 1)
 	_ = d.AddJobs("r", []string{"/m/a b.mkv"})
 	t.Cleanup(viper.Reset)
+	if err := bindFlags(nextCmd, nil); err != nil {
+		t.Fatal(err)
+	}
 	viper.Set("smelt.db", path)
 	viper.Set("smelt.run_id", "r")
 

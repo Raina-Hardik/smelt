@@ -84,6 +84,23 @@ transcode:
   # (<name><suffix><ext>). Ignored for inplace and output_dir.
   suffix: ".smelt"
 
+# smelt serve: the dashboard and API. Shown values are the built-in defaults.
+# The API token and notify URL are secrets, so they are only read from
+# SMELT_API_TOKEN and SMELT_NOTIFY_URL (or token_file).
+# serve:
+#   addr: 127.0.0.1:7700   # listen address
+#   scripts_dir: ""        # default: scripts/ next to the history database
+#   max_files: 0           # files processed at once across all programs; 0 = no limit
+#   token_file: ""         # read the API token from this file
+#   no_auth: false         # allow listening beyond loopback without a token
+#   notify_on: failure     # failure | always
+#   notify_format: auto    # auto | ntfy | discord | json
+
+# smelt watch: rescan --src on a timer. Takes every transcode setting above.
+# watch:
+#   interval: 5m
+#   name: watch            # run name recorded in the history DB
+
 # Named profiles — apply with: smelt transcode --profile <name>
 # Built-in profiles (web, web-hevc, archive, av1, mobile) ship in the binary and
 # need no config. Run `smelt profiles` to list them and `smelt profiles show

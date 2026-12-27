@@ -39,23 +39,7 @@ func init() {
 		"workers", 0,
 		"parallel probe jobs; 0 = runtime.NumCPU()",
 	)
-	checkCmd.PreRunE = bindCheckFlags
 	rootCmd.AddCommand(checkCmd)
-}
-
-func bindCheckFlags(cmd *cobra.Command, _ []string) error {
-	for _, b := range []struct{ key, flag string }{
-		{"transcode.src", "src"},
-		{"transcode.ext", "ext"},
-		{"smelt.workers", "workers"},
-	} {
-		if f := cmd.Flags().Lookup(b.flag); f != nil {
-			if err := viper.BindPFlag(b.key, f); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 // checkOneFile probes a single file and returns an error if it is corrupt.

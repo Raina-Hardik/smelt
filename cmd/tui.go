@@ -27,7 +27,6 @@ cancel running jobs cleanly and quit.`,
 
 func init() {
 	addTranscodeFlags(tuiCmd)
-	tuiCmd.PreRunE = bindTranscodeFlags
 	rootCmd.AddCommand(tuiCmd)
 }
 

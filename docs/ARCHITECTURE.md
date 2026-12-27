@@ -11,7 +11,8 @@ progress propagation.
 smelt/
 ├── main.go                  Entry point — calls cmd.Execute()
 ├── cmd/                     Cobra command tree; no business logic
-│   ├── root.go              Root command, persistent flags (incl. --db), openDB helper
+│   ├── root.go              Root command, persistent flags (incl. --db), SMELT_* env bindings, openDB helper
+│   ├── bind.go              flag → viper key table; binds the running command's flags before it runs
 │   ├── transcode.go         `smelt transcode` — delegates to scanner + worker
 │   ├── tui.go               `smelt tui` — delegates to scanner + tui.Model
 │   ├── check.go             `smelt check` — parallel ffprobe health check

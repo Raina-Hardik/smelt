@@ -51,6 +51,7 @@ func Execute() {
 
 func init() {
 	cobra.OnInitialize(initConfig)
+	rootCmd.PersistentPreRunE = bindFlags
 
 	rootCmd.PersistentFlags().StringVar(
 		&cfgFile, "config", "",
@@ -125,6 +126,29 @@ var envVarBindings = map[string]string{
 	"transcode.chunk_duration":     "SMELT_CHUNK_DURATION",
 	"transcode.chunk_cooldown":     "SMELT_CHUNK_COOLDOWN",
 	"transcode.max_temp":           "SMELT_MAX_TEMP",
+	"transcode.profile":            "SMELT_PROFILE",
+	"transcode.dry_run":            "SMELT_DRY_RUN",
+	"smelt.assume_yes":             "SMELT_ASSUME_YES",
+	"smelt.run_id":                 "SMELT_RUN_ID",
+	"serve.addr":                   "SMELT_SERVE_ADDR",
+	"serve.scripts_dir":            "SMELT_SERVE_SCRIPTS_DIR",
+	"serve.max_files":              "SMELT_SERVE_MAX_FILES",
+	"serve.token_file":             "SMELT_SERVE_TOKEN_FILE",
+	"serve.no_auth":                "SMELT_SERVE_NO_AUTH",
+	"serve.notify_on":              "SMELT_SERVE_NOTIFY_ON",
+	"serve.notify_format":          "SMELT_SERVE_NOTIFY_FORMAT",
+	"watch.interval":               "SMELT_WATCH_INTERVAL",
+	"watch.once":                   "SMELT_WATCH_ONCE",
+	"watch.name":                   "SMELT_WATCH_NAME",
+	"history.limit":                "SMELT_HISTORY_LIMIT",
+	"history.failed":               "SMELT_HISTORY_FAILED",
+	"clean.dry_run":                "SMELT_CLEAN_DRY_RUN",
+	"workflow.out":                 "SMELT_WORKFLOW_OUT",
+	"workflow.name":                "SMELT_WORKFLOW_NAME",
+	"workflow.schedule":            "SMELT_WORKFLOW_SCHEDULE",
+	"each.name":                    "SMELT_EACH_NAME",
+	"next.worker":                  "SMELT_NEXT_WORKER",
+	"next.limit":                   "SMELT_NEXT_LIMIT",
 }
 
 // bindEnvVars wires envVarBindings into viper so CLI flag > env var >

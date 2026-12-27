@@ -46,7 +46,6 @@ func init() {
 	_ = doCmd.Flags().MarkHidden("src")
 	_ = doCmd.Flags().MarkHidden("ext")
 	_ = doCmd.Flags().MarkHidden("workers")
-	doCmd.PreRunE = bindTranscodeFlags
 	rootCmd.AddCommand(doCmd)
 }
 

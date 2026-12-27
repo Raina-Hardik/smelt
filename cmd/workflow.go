@@ -11,6 +11,7 @@ import (
 	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/workflow"
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 )
 
 var workflowCmd = &cobra.Command{
@@ -57,17 +58,16 @@ func init() {
 	workflowCmd.Flags().String("name", "", "workflow name, used in the script header and lock file")
 	workflowCmd.Flags().String("schedule", "", `cron expression to run the script on a timer, e.g. "0 3 * * *" (requires --out)`)
 	workflowCmd.Flags().StringArray("rule", nil, `rule in manifest syntax: "[when <field> <op> <value> [and ...]]] do <action> [flags]"; repeatable, first match wins`)
-	workflowCmd.PreRunE = bindTranscodeFlags
 	rootCmd.AddCommand(workflowCmd)
 }
 
 func runWorkflow(cmd *cobra.Command, _ []string) error {
 	cfg := config.Load()
 
-	out, _ := cmd.Flags().GetString("out")
-	name, _ := cmd.Flags().GetString("name")
-	schedule, _ := cmd.Flags().GetString("schedule")
-	ruleStrs, _ := cmd.Flags().GetStringArray("rule")
+	out := viper.GetString("workflow.out")
+	name := viper.GetString("workflow.name")
+	schedule := viper.GetString("workflow.schedule")
+	ruleStrs := viper.GetStringSlice("workflow.rules")
 
 	if schedule != "" && out == "" {
 		return fmt.Errorf("--schedule requires --out (cron needs a script path to run)")

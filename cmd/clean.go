@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
@@ -54,9 +55,9 @@ func init() {
 }
 
 func runClean(cmd *cobra.Command, _ []string) error {
-	src, _ := cmd.Flags().GetString("src")
-	exts, _ := cmd.Flags().GetStringSlice("ext")
-	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	cfg := config.Load()
+	src, exts := cfg.Src, cfg.Ext
+	dryRun := viper.GetBool("clean.dry_run")
 
 	extSet := make(map[string]struct{}, len(exts))
 	for _, e := range exts {

@@ -74,20 +74,20 @@ func init() {
 }
 
 func runServe(cmd *cobra.Command, _ []string) error {
-	addr, _ := cmd.Flags().GetString("addr")
-	scriptsDir, _ := cmd.Flags().GetString("scripts-dir")
+	addr := viper.GetString("serve.addr")
+	scriptsDir := viper.GetString("serve.scripts_dir")
 
-	token, err := apiToken(cmd)
+	token, err := apiToken()
 	if err != nil {
 		return exitErr(2, err)
 	}
-	noAuth, _ := cmd.Flags().GetBool("no-auth")
+	noAuth := viper.GetBool("serve.no_auth")
 	if err := server.CheckExposure(addr, token, noAuth); err != nil {
 		return exitErr(2, err)
 	}
 
-	notifyOn, _ := cmd.Flags().GetString("notify-on")
-	notifyFormat, _ := cmd.Flags().GetString("notify-format")
+	notifyOn := viper.GetString("serve.notify_on")
+	notifyFormat := viper.GetString("serve.notify_format")
 	notifier, err := server.NewNotifier(os.Getenv(server.NotifyEnv), notifyFormat, notifyOn)
 	if err != nil {
 		return exitErr(2, err)
@@ -121,7 +121,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 	srv := server.New(database, scriptsDir, bin, dbPath)
 	srv.Token = token
 	srv.Notifier = notifier
-	srv.MaxFiles, _ = cmd.Flags().GetInt("max-files")
+	srv.MaxFiles = viper.GetInt("serve.max_files")
 	if srv.MaxFiles < 0 {
 		return exitErr(2, fmt.Errorf("--max-files must not be negative"))
 	}
@@ -130,8 +130,8 @@ func runServe(cmd *cobra.Command, _ []string) error {
 
 // apiToken reads the token from --token-file, else from the environment. It is
 // deliberately not a flag value: those are visible to every user in ps.
-func apiToken(cmd *cobra.Command) (string, error) {
-	path, _ := cmd.Flags().GetString("token-file")
+func apiToken() (string, error) {
+	path := viper.GetString("serve.token_file")
 	if path == "" {
 		return os.Getenv(server.TokenEnv), nil
 	}
