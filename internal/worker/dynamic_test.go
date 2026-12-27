@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -20,6 +21,9 @@ func stubDynamicHDR(t *testing.T, d ffmpeg.DynamicHDR, tools ...string) {
 	probeDynamicHDR = func(context.Context, string) (ffmpeg.DynamicHDR, error) { return d, nil }
 	bin := t.TempDir()
 	for _, name := range tools {
+		if runtime.GOOS == "windows" {
+			name += ".exe" // LookPath only finds files with an executable extension there
+		}
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
