@@ -138,7 +138,7 @@ func watchPass(ctx context.Context, cfg *config.Config, pool *worker.Pool, datab
 
 	todo, skipped, blocked := worker.Plan(ctx, files, cfg, database)
 	if blocked > 0 {
-		log.Warn().Int("blocked", blocked).Msg("blocked Dolby Vision source(s); re-run with --i-know-this-drops-hdr to transcode them anyway")
+		log.Warn().Int("blocked", blocked).Msg("blocked source(s) whose Dolby Vision or HDR10+ metadata would be lost; see the warnings above")
 	}
 	if len(todo) == 0 {
 		log.Debug().Int("scanned", len(files)).Int("skipped", skipped).Msg("pass: nothing new")

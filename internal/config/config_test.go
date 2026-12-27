@@ -269,3 +269,22 @@ func TestLoadTreatsAnEmptySrcAsUnset(t *testing.T) {
 		t.Errorf("src = %q", got)
 	}
 }
+
+func TestValidateKeepDynamicHDR(t *testing.T) {
+	viper.Reset()
+	for _, c := range []struct {
+		cfg Config
+		ok  bool
+	}{
+		{Config{Codec: "h265", KeepDynamicHDR: true}, true},
+		{Config{Codec: "copy", KeepDynamicHDR: true}, true},
+		{Config{Codec: "h265", KeepDynamicHDR: true, Container: "mp4"}, true},
+		{Config{Codec: "av1", KeepDynamicHDR: true}, false},
+		{Config{Codec: "h265", KeepDynamicHDR: true, Container: "webm"}, false},
+		{Config{Codec: "av1"}, true},
+	} {
+		if err := c.cfg.Validate(); (err == nil) != c.ok {
+			t.Errorf("Validate(codec %s, to %q, keep %v) = %v, want ok=%v", c.cfg.Codec, c.cfg.Container, c.cfg.KeepDynamicHDR, err, c.ok)
+		}
+	}
+}

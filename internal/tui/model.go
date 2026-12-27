@@ -300,7 +300,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.logs = append(m.logs, fmt.Sprintf("skipped %d already up-to-date file(s)", msg.skipped))
 		}
 		if msg.blocked > 0 {
-			m.logs = append(m.logs, fmt.Sprintf("blocked %d Dolby Vision source(s); rerun with --i-know-this-drops-hdr to transcode them anyway", msg.blocked))
+			m.logs = append(m.logs, fmt.Sprintf("blocked %d source(s) whose Dolby Vision or HDR10+ metadata would be lost; see --keep-dynamic-hdr and --i-know-this-drops-hdr", msg.blocked))
 		}
 		return m, nil
 

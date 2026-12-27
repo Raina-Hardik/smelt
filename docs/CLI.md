@@ -154,8 +154,9 @@ Flags:
   -h, --help[=true|false]                    help for transcode
       --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --i-know-this-drops-hdr[=true|false]   transcode Dolby Vision sources even though the re-encode drops the Dolby Vision layer, leaving its HDR10 or SDR base; without this flag, or --keep-dynamic-hdr, they are blocked. HDR10+ sources are not blocked: they keep HDR10 and lose only the dynamic metadata, unless --keep-dynamic-hdr keeps it
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --keep-dynamic-hdr[=true|false]        keep Dolby Vision and HDR10+ metadata through the re-encode: after encoding, smelt copies it from the source into the new stream, with any h265 encoder including hardware ones. Needs --codec h265, an mkv or mp4 output, and dovi_tool, hdr10plus_tool and mkvmerge on $PATH (only for files that carry the metadata). Dolby Vision profile 7 becomes 8.1, dropping its enhancement layer; profile 5, and Dolby Vision downscaled by --max-height, are not supported. A file whose metadata can't be kept is blocked, or re-encoded without it under --i-know-this-drops-hdr
       --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
       --max-temp string                      keep the CPU and GPU at or below this temperature in °C (50-95): encoding starts gently, speeds up while there is headroom and slows down at the limit; auto picks a limit for this hardware, at most 75. Linux only, and an error where no sensor can be read (default "off")
       --only-if-smaller[=true|false]         keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)
@@ -198,7 +199,8 @@ Global Flags:
 | `--hwaccel` | string | `auto` | Hardware acceleration backend: `auto`, `none`, `nvenc`, `qsv`, `vaapi`, `amf`, `videotoolbox`. `auto` functionally probes for a usable GPU encoder for the target codec and falls back to software; an explicit backend that isn't usable also falls back. The chosen encoder is logged. When a hardware encoder resolves on `nvenc`, `qsv`, or `vaapi`, decode also runs on that *same device* for every file a per-file probe confirms is hardware-decodable there (see `--hwdecode`), keeping the whole video pipeline in device memory. Files that aren't hardware-decodable — or all files with `--hwdecode off` — decode in software, and that combination (full-CPU decode concurrent with the GPU/QSV/NVENC encode block, the most thermally demanding split on constrained hardware) logs a `resource profile` warning with a concrete next step: the applicable remedy first (`--hwdecode off` set, or source not hw-decodable on the backend), then a suggested `--decode-threads`/`--workers` value, plus a `systemd-run --scope -p CPUQuota=...` example when `systemd-run` is actually on `$PATH` (smelt makes no assumption about systemd, or about Linux at all — the warning fires on Windows and macOS builds too). The warning fires (and is visible) on `--dry-run` too, before any file is touched. `amf` and `videotoolbox` are encode-only backends: decode is always software there this release. |
 | `--hwdecode` | string | `auto` | Hardware decode mode: `auto` or `off`. `auto` decodes each file on the *same device* as the resolved hardware encoder — never a second GPU, frames never cross a device boundary — when a functional probe against the actual file confirms the device can decode it. The probe result is cached per source shape (codec × profile × pixel format), so a library of identically-shaped files pays for one probe (~1 s). A file whose shape isn't decodable on the device silently decodes in software (normal for e.g. VP9 sources on a device without VP9 decode blocks; debug-logged once per shape). No value ever *forces* hardware decode: `auto` means "when the probe says it works", `off` means never. If ffmpeg exits non-zero while hardware decode is active, the transient output is deleted and the file is retried exactly once with software decode (logged as a warning) before being counted as failed; the cached probe result for that shape is evicted so identical files don't repeat the fail-then-retry cycle. 10-bit sources take the hardware pipeline only when the device can also *encode* 10-bit (`main10`, probed); otherwise the whole file falls back to the software pipeline rather than being silently flattened to 8-bit. Has no effect without a resolved hardware encoder, or on the encode-only `amf`/`videotoolbox` backends. Unknown values are a usage error (exit 2). |
 | `--max-temp` | string | `off` | Keep the CPU and GPU at or below this temperature: `auto`, or `50`–`95` °C. Encoding starts gently, speeds up while there is headroom and slows down at the limit. `auto` stays 20 °C below the critical temperature the hardware reports, and at most 75 °C. Linux only; if no sensor can be read, files fail instead of running without a limit. See [HARDWARE.md](HARDWARE.md#keep-it-cool-with---max-temp). |
-| `--i-know-this-drops-hdr` | bool | `false` | Required to transcode a source carrying a Dolby Vision RPU (detected via `ffprobe`'s DOVI configuration record). Without it, smelt excludes matching files from the run (counted and logged as `blocked`, distinct from `skipped`) rather than silently re-encoding them and dropping the DV layer — smelt has no DV passthrough. Pass this flag once you've made that call knowingly. This flag does not concern HDR10: colour tags and static metadata (mastering display, MaxCLL/MaxFALL) are preserved automatically. HDR10+ dynamic metadata is not carried through — see [Planned / Under Consideration](../README.md#planned--under-consideration). |
+| `--i-know-this-drops-hdr` | bool | `false` | Transcode Dolby Vision sources even though a plain re-encode drops the Dolby Vision layer, leaving its HDR10 or SDR base. Dolby Vision is detected from `ffprobe`'s configuration record or, when a muxer left that out, from the RPUs on the first frame. Without this flag (or `--keep-dynamic-hdr`), such files are excluded from the run, counted and logged as `blocked`, distinct from `skipped`. With `--keep-dynamic-hdr`, it lets through the files whose metadata can't be kept, re-encoded without it. It does not concern HDR10: colour tags and static metadata (mastering display, MaxCLL/MaxFALL) are preserved automatically. HDR10+ sources are not blocked: they keep HDR10 and lose only the dynamic metadata, unless `--keep-dynamic-hdr` keeps it. |
+| `--keep-dynamic-hdr` | bool | `false` | Keep Dolby Vision and HDR10+ metadata through the re-encode. See [Keeping Dolby Vision and HDR10+](#keeping-dolby-vision-and-hdr10). |
 | `--inplace` | bool | `false` | After a successful transcode, atomically replace the original file with the output. Files already in the target codec are skipped (probed with `ffprobe`; override with `--force`). The new file is verified first (non-empty, readable, has video, duration within 2 s / 2% of the source); if the check fails the original is kept and the file counts as failed. Symlinked files are skipped. The original is unrecoverable after a successful replace. Prompts for confirmation unless `-y`. Mutually exclusive with `--output-dir` and `--to`. |
 | `--output-dir` | string | _(alongside source)_ | Write all output files into this directory, mirroring the relative path structure from `--src` and keeping the original filename. Created if missing. Mutually exclusive with `--inplace`. |
 | `--preset` | string | `medium` | Encoding preset (speed/quality trade-off). Given an x264-style name (`ultrafast`…`veryslow`), it is normalized into the resolved encoder's namespace: NVENC → `fast`/`medium`/`slow` (or pass `p1`–`p7`), QSV → `veryfast`…`veryslow`, SVT-AV1 → a number `0`–`13`. Ignored for VP9/VAAPI/AMF/VideoToolbox. |
@@ -214,6 +216,51 @@ Global Flags:
 | `--suffix` | string | `.smelt` | Filename suffix for outputs written alongside the source (`<name><suffix><ext>`). Ignored for `--inplace` and `--output-dir`. |
 | `--to` | string | _(keep source)_ | Target output container/format, e.g. `mp4`, `mkv`, `webm`. Changes only the container (extension/muxer), not the codec. For mp4 it adds `+faststart` and tags HEVC as `hvc1`. Mutually exclusive with `--inplace`. |
 | `--workers` | int | `0` | Maximum number of simultaneous ffmpeg processes. `0` means `runtime.NumCPU()`. Note this only bounds *how many files* run concurrently — it has no effect on a single large file, where one ffmpeg process is free to use all available cores/threads on both decode and encode. For a lone huge source, use `--decode-threads`, `--preset`, or an OS-level throttle (see [Running politely on constrained hardware](HARDWARE.md)). |
+
+### Keeping Dolby Vision and HDR10+
+
+Dolby Vision and HDR10+ describe the picture frame by frame. No encoder carries
+that metadata from its input to its output, so a plain re-encode keeps only the
+HDR10 base: still HDR, but without the per-scene tuning. `--keep-dynamic-hdr`
+adds it back:
+
+1. The file is encoded as usual, with any h265 encoder, hardware ones included.
+2. The source's metadata is read once: Dolby Vision RPUs with `dovi_tool`,
+   HDR10+ with `hdr10plus_tool`.
+3. It is written into the new stream frame by frame, and `mkvmerge` muxes the
+   result with the encode's audio, subtitles and chapters. For an mp4 output,
+   ffmpeg then remuxes it, tagged `dvh1` for Dolby Vision or `hvc1`.
+4. The result is checked: every frame must carry the metadata again, a Dolby
+   Vision file must have its configuration record, and the duration must match
+   the encode. Only then does it count as the encode, so `--inplace` never
+   replaces an original with a file that lost it.
+
+Requirements:
+
+- `--codec h265` and an mkv or mp4 output; anything else is a usage error.
+- `dovi_tool`, `hdr10plus_tool` and `mkvmerge` on `$PATH`. They are checked only
+  for files that carry the metadata, so a library without any never needs them.
+  The Docker image includes all three.
+- The encode must keep every frame, so `--ffmpeg-arg` filters that change the
+  frame rate or trim the video make the file fail.
+- Scratch files go in a work directory next to the output
+  (`<name>.transcoded.<ext>.hdr`), removed afterwards. While a file is being
+  finished it needs about twice the output's size in extra free space there.
+
+What can't be kept:
+
+| Source | Result |
+|---|---|
+| Dolby Vision profile 8.1 or 8.4 | Kept as it is. |
+| Dolby Vision profile 7 (Blu-ray) | Becomes profile 8.1. Its enhancement layer is lost in any re-encode, so the RPUs are rewritten for the base layer alone. |
+| Dolby Vision profile 5 (streaming) | Blocked: its picture is not HDR10 or SDR underneath. |
+| Dolby Vision with `--max-height` downscaling it | Blocked. |
+| Dolby Vision or HDR10+ in an AV1 source | Blocked. |
+| A required tool missing | Blocked, naming the tool. |
+
+A blocked file is left untouched and logged with the reason. With
+`--i-know-this-drops-hdr` as well, it is re-encoded without the metadata
+instead.
 
 ---
 
@@ -404,9 +451,10 @@ Flags:
   -h, --help[=true|false]                    help for watch
       --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --i-know-this-drops-hdr[=true|false]   transcode Dolby Vision sources even though the re-encode drops the Dolby Vision layer, leaving its HDR10 or SDR base; without this flag, or --keep-dynamic-hdr, they are blocked. HDR10+ sources are not blocked: they keep HDR10 and lose only the dynamic metadata, unless --keep-dynamic-hdr keeps it
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
       --interval duration                    how often to rescan --src for new or changed files (default 5m0s)
+      --keep-dynamic-hdr[=true|false]        keep Dolby Vision and HDR10+ metadata through the re-encode: after encoding, smelt copies it from the source into the new stream, with any h265 encoder including hardware ones. Needs --codec h265, an mkv or mp4 output, and dovi_tool, hdr10plus_tool and mkvmerge on $PATH (only for files that carry the metadata). Dolby Vision profile 7 becomes 8.1, dropping its enhancement layer; profile 5, and Dolby Vision downscaled by --max-height, are not supported. A file whose metadata can't be kept is blocked, or re-encoded without it under --i-know-this-drops-hdr
       --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
       --max-temp string                      keep the CPU and GPU at or below this temperature in °C (50-95): encoding starts gently, speeds up while there is headroom and slows down at the limit; auto picks a limit for this hardware, at most 75. Linux only, and an error where no sensor can be read (default "off")
       --name string                          name recorded against each pass's run in the history DB (default "watch")
@@ -513,8 +561,9 @@ Flags:
   -h, --help[=true|false]                    help for tui
       --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --i-know-this-drops-hdr[=true|false]   transcode Dolby Vision sources even though the re-encode drops the Dolby Vision layer, leaving its HDR10 or SDR base; without this flag, or --keep-dynamic-hdr, they are blocked. HDR10+ sources are not blocked: they keep HDR10 and lose only the dynamic metadata, unless --keep-dynamic-hdr keeps it
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --keep-dynamic-hdr[=true|false]        keep Dolby Vision and HDR10+ metadata through the re-encode: after encoding, smelt copies it from the source into the new stream, with any h265 encoder including hardware ones. Needs --codec h265, an mkv or mp4 output, and dovi_tool, hdr10plus_tool and mkvmerge on $PATH (only for files that carry the metadata). Dolby Vision profile 7 becomes 8.1, dropping its enhancement layer; profile 5, and Dolby Vision downscaled by --max-height, are not supported. A file whose metadata can't be kept is blocked, or re-encoded without it under --i-know-this-drops-hdr
       --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
       --max-temp string                      keep the CPU and GPU at or below this temperature in °C (50-95): encoding starts gently, speeds up while there is headroom and slows down at the limit; auto picks a limit for this hardware, at most 75. Linux only, and an error where no sensor can be read (default "off")
       --only-if-smaller[=true|false]         keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)
@@ -539,10 +588,10 @@ Global Flags:
       --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
-A source with a detected Dolby Vision RPU is excluded from the TUI's plan
-(same `--i-know-this-drops-hdr` gate as `smelt transcode`) and reported in the
-log pane as `blocked N Dolby Vision source(s)`, alongside the existing
-`skipped` count. The resolved encoder panel also shows the decode mode
+A source whose Dolby Vision or HDR10+ metadata would be lost is excluded from
+the TUI's plan (same `--keep-dynamic-hdr` and `--i-know-this-drops-hdr` rules
+as `smelt transcode`) and reported in the log pane as `blocked N source(s)`,
+alongside the existing `skipped` count. The resolved encoder panel also shows the decode mode
 (hardware on the encoder's device, or software with the thread cap) and the
 resource-profile warning when software decode would run alongside a hardware
 encoder backend.
@@ -584,10 +633,11 @@ smelt clean --src /mnt/media --ext mkv
 Remove leftover .transcoded partial artifacts from interrupted transcode runs.
 
 When smelt is killed mid-encode (SIGKILL, power loss, OOM) the transient
-working file (<name>.transcoded<ext>) is not cleaned up, nor is the segment
-work directory (<name>.transcoded.<ext>.chunks, identified by a marker file
-inside it) that --chunk-duration creates. This command scans --src for those
-and deletes them. Use --dry-run first to preview.
+working file (<name>.transcoded<ext>) is not cleaned up, nor are the work
+directories next to it, identified by a marker file inside: the segments
+--chunk-duration creates (<name>.transcoded.<ext>.chunks) and the scratch
+files --keep-dynamic-hdr uses (<name>.transcoded.<ext>.hdr). This command
+scans --src for those and deletes them. Use --dry-run first to preview.
 
 Usage:
   smelt clean [flags]
@@ -847,8 +897,9 @@ Flags:
   -h, --help[=true|false]                    help for workflow
       --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --i-know-this-drops-hdr[=true|false]   transcode Dolby Vision sources even though the re-encode drops the Dolby Vision layer, leaving its HDR10 or SDR base; without this flag, or --keep-dynamic-hdr, they are blocked. HDR10+ sources are not blocked: they keep HDR10 and lose only the dynamic metadata, unless --keep-dynamic-hdr keeps it
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --keep-dynamic-hdr[=true|false]        keep Dolby Vision and HDR10+ metadata through the re-encode: after encoding, smelt copies it from the source into the new stream, with any h265 encoder including hardware ones. Needs --codec h265, an mkv or mp4 output, and dovi_tool, hdr10plus_tool and mkvmerge on $PATH (only for files that carry the metadata). Dolby Vision profile 7 becomes 8.1, dropping its enhancement layer; profile 5, and Dolby Vision downscaled by --max-height, are not supported. A file whose metadata can't be kept is blocked, or re-encoded without it under --i-know-this-drops-hdr
       --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
       --max-temp string                      keep the CPU and GPU at or below this temperature in °C (50-95): encoding starts gently, speeds up while there is headroom and slows down at the limit; auto picks a limit for this hardware, at most 75. Linux only, and an error where no sensor can be read (default "off")
       --name string                          workflow name, used in the script header and lock file
@@ -877,7 +928,7 @@ Global Flags:
       --run-id string             unique identifier for this run; written to the history DB for dashboard tracking (auto-generated by the server; leave unset for manual CLI use)
 ```
 
-`--decode-threads`, `--hwdecode`, and `--i-know-this-drops-hdr` are forwarded
+`--decode-threads`, `--hwdecode`, `--keep-dynamic-hdr` and `--i-know-this-drops-hdr` are forwarded
 into the generated script the same way every other `smelt transcode` flag is —
 see [`TranscodeArgs`](../internal/workflow/workflow.go) — so a scheduled
 workflow can carry the same decode-side configuration or DV acknowledgement as
@@ -1084,9 +1135,10 @@ Apply a smelt subcommand to a single file rather than scanning a directory.
 Typically called from a generated program script after `smelt match` selects the
 file. The `transcode` subcommand accepts every encode flag that `smelt transcode`
 does, and applies the same per-file checks: a file that is already up to date is
-skipped (`--force` overrides), and a Dolby Vision source is left untouched
-unless `--i-know-this-drops-hdr` is given. Both cases exit `0`; with `--run-id`
-the job is recorded as `skipped`.
+skipped (`--force` overrides), and a file whose Dolby Vision or HDR10+
+metadata would be lost is left untouched (see `--keep-dynamic-hdr` and
+`--i-know-this-drops-hdr`). Both cases exit `0`; with `--run-id` the job is
+recorded as `skipped` with the reason.
 
 With `--run-id` (global), `do <file> transcode` heartbeats per-file progress
 into the history database, and `do <file> check` records the result there. The job row must already exist — created by
@@ -1133,8 +1185,9 @@ Subcommands:
   check       run a health check on the file (exits 1 if corrupt)
 
 The transcode subcommand applies the same per-file checks as smelt transcode:
-an up-to-date file is skipped (see --force), and a Dolby Vision source is left
-untouched unless --i-know-this-drops-hdr is given. Both exit 0.
+an up-to-date file is skipped (see --force), and a file whose Dolby Vision or
+HDR10+ metadata would be lost is left untouched (see --keep-dynamic-hdr and
+--i-know-this-drops-hdr). Both exit 0.
 
 Usage:
   smelt do <file> <subcommand> [flags]
@@ -1157,8 +1210,9 @@ Flags:
   -h, --help[=true|false]                    help for do
       --hwaccel string                       hardware acceleration: auto|none|nvenc|qsv|vaapi|amf|videotoolbox (default "auto")
       --hwdecode string                      hardware decode: auto|off; auto decodes on the hardware encoder's device when a per-file probe confirms the source is decodable there, else software (a hardware-decode failure retries that file once with software decode); off forces software decode (default "auto")
-      --i-know-this-drops-hdr[=true|false]   required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss
+      --i-know-this-drops-hdr[=true|false]   transcode Dolby Vision sources even though the re-encode drops the Dolby Vision layer, leaving its HDR10 or SDR base; without this flag, or --keep-dynamic-hdr, they are blocked. HDR10+ sources are not blocked: they keep HDR10 and lose only the dynamic metadata, unless --keep-dynamic-hdr keeps it
       --inplace[=true|false]                 replace original after transcode; files already in the target codec are skipped (use --force to re-encode)
+      --keep-dynamic-hdr[=true|false]        keep Dolby Vision and HDR10+ metadata through the re-encode: after encoding, smelt copies it from the source into the new stream, with any h265 encoder including hardware ones. Needs --codec h265, an mkv or mp4 output, and dovi_tool, hdr10plus_tool and mkvmerge on $PATH (only for files that carry the metadata). Dolby Vision profile 7 becomes 8.1, dropping its enhancement layer; profile 5, and Dolby Vision downscaled by --max-height, are not supported. A file whose metadata can't be kept is blocked, or re-encoded without it under --i-know-this-drops-hdr
       --max-height int                       downscale video taller than this many pixels to this height, keeping the aspect ratio (e.g. 1080); shorter video is never enlarged. With --inplace, taller files are re-encoded even if already in the target codec (0 = keep the source size)
       --max-temp string                      keep the CPU and GPU at or below this temperature in °C (50-95): encoding starts gently, speeds up while there is headroom and slows down at the limit; auto picks a limit for this hardware, at most 75. Linux only, and an error where no sensor can be read (default "off")
       --only-if-smaller[=true|false]         keep a new file only if it is smaller than its original; otherwise discard it, leave the original untouched, and do not try that file again (use --force to retry)
@@ -1697,6 +1751,7 @@ also be set via a flat `SMELT_`-prefixed environment variable. Precedence
 | `--decode-threads` | `SMELT_DECODE_THREADS` |
 | `--max-temp` | `SMELT_MAX_TEMP` |
 | `--i-know-this-drops-hdr` | `SMELT_ALLOW_HDR_LOSS` |
+| `--keep-dynamic-hdr` | `SMELT_KEEP_DYNAMIC_HDR` |
 
 Flags not in this table (`--config`, `--assume-yes`, `--run-id`, `--profile`,
 `--ffmpeg-arg`, ...) have no env var equivalent — set them on the command line

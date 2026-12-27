@@ -60,7 +60,8 @@ transcode:
   chunk_duration: 0           # duration — split sources into ~this-long segments (e.g. 10m); 0 = off
   chunk_cooldown: 0           # duration — pause between segments (e.g. 30s)
   max_temp: off               # string   — off | auto | 50-95 °C; slow down to stay below it (Linux)
-  allow_hdr_loss: false       # bool     — required to transcode a detected Dolby Vision source
+  allow_hdr_loss: false       # bool     — transcode Dolby Vision sources even though the DV layer is lost
+  keep_dynamic_hdr: false     # bool     — keep Dolby Vision and HDR10+ metadata through the re-encode
   profile: ""                 # string   — named profile to apply (see profiles below)
   ffmpeg_args: []             # []string — raw ffmpeg arguments, one token per item
   dry_run: false              # bool     — print the plan without transcoding (transcode, watch)
@@ -857,20 +858,41 @@ transcode:
 | CLI flag | `--i-know-this-drops-hdr` |
 | Env var | `SMELT_ALLOW_HDR_LOSS` |
 
-Required to transcode a source carrying a Dolby Vision RPU (detected via
-`ffprobe`'s DOVI configuration record). Without it, matching files are
-excluded from the plan and counted separately from `skipped` — smelt has no
-DV passthrough, so a plain re-encode would silently drop the RPU layer. Set
-this only once you've made that call knowingly. It does not affect HDR10:
-colour tags and static metadata (mastering display, MaxCLL/MaxFALL) are
-detected and preserved automatically on every transcode. HDR10+ dynamic
-metadata is not carried through (see
-[Planned / Under Consideration](../README.md#planned--under-consideration)
-in the README).
+Transcode Dolby Vision sources even though a plain re-encode drops the Dolby
+Vision layer, leaving its HDR10 or SDR base. Without it (or
+`keep_dynamic_hdr`), those files are excluded from the plan and counted as
+`blocked`, separately from `skipped`. With `keep_dynamic_hdr`, it lets
+through the files whose metadata can't be kept, re-encoded without it. It does
+not affect HDR10: colour tags and static metadata (mastering display,
+MaxCLL/MaxFALL) are preserved on every transcode. HDR10+ sources are not
+blocked: they keep HDR10 and lose only the dynamic metadata, unless
+`keep_dynamic_hdr` keeps it.
 
 ```yaml
 transcode:
   allow_hdr_loss: true
+```
+
+#### `transcode.keep_dynamic_hdr`
+
+| Attribute | Value |
+|---|---|
+| Type | `bool` |
+| Default | `false` |
+| CLI flag | `--keep-dynamic-hdr` |
+| Env var | `SMELT_KEEP_DYNAMIC_HDR` |
+
+Keep Dolby Vision and HDR10+ metadata through the re-encode. After encoding a
+file that carries it, smelt copies the metadata from the source into the new
+stream, frame by frame, and checks the result before it replaces anything.
+This works with every h265 encoder, hardware ones included. See
+[CLI.md](CLI.md#keeping-dolby-vision-and-hdr10) for the requirements and what
+can't be kept.
+
+```yaml
+transcode:
+  codec: h265
+  keep_dynamic_hdr: true
 ```
 
 #### `transcode.profile`

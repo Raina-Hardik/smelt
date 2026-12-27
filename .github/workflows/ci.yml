@@ -110,10 +110,11 @@ jobs:
     env:
       GOTOOLCHAIN: auto
       CGO_ENABLED: "0"
+      SMELT_REQUIRE_HDR_TOOLS: "1"
     steps:
-      - name: Install Go and ffmpeg
+      - name: Install Go, ffmpeg and the dynamic HDR tools
         run: |
-          apk add --no-cache go git ffmpeg
+          apk add --no-cache go git ffmpeg mkvtoolnix dovi-tool hdr10plus-tool
           ffmpeg -hide_banner -version | head -1
       - uses: actions/checkout@v7
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"

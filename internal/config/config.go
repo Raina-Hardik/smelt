@@ -46,6 +46,7 @@ type Config struct {
 	ExtraArgs        []string      // raw ffmpeg passthrough args (--ffmpeg-arg + profile extra_args)
 	DecodeThreads    int           // --decode-threads: caps decoder thread count (0 = ffmpeg default)
 	AllowHDRLoss     bool          // --i-know-this-drops-hdr: required to transcode a detected Dolby Vision source
+	KeepDynamicHDR   bool          // --keep-dynamic-hdr: re-insert Dolby Vision and HDR10+ metadata after encoding
 	ChunkDuration    time.Duration // --chunk-duration: split sources into time ranges of ~this length (0 = off)
 	ChunkCooldown    time.Duration // --chunk-cooldown: pause between consecutive segments
 
@@ -129,12 +130,13 @@ func Load() *Config {
 		Suffix:           cmp.Or(viper.GetString("transcode.suffix"), ".smelt"),
 		Profile:          viper.GetString("transcode.profile"),
 		// Profile extra_args come first; CLI --ffmpeg-arg refine/append after.
-		ExtraArgs:     append(profileExtra, viper.GetStringSlice("transcode.ffmpeg_args")...),
-		DecodeThreads: viper.GetInt("transcode.decode_threads"),
-		AllowHDRLoss:  viper.GetBool("transcode.allow_hdr_loss"),
-		ChunkDuration: viper.GetDuration("transcode.chunk_duration"),
-		ChunkCooldown: viper.GetDuration("transcode.chunk_cooldown"),
-		MaxTemp:       viper.GetString("transcode.max_temp"),
+		ExtraArgs:      append(profileExtra, viper.GetStringSlice("transcode.ffmpeg_args")...),
+		DecodeThreads:  viper.GetInt("transcode.decode_threads"),
+		AllowHDRLoss:   viper.GetBool("transcode.allow_hdr_loss"),
+		KeepDynamicHDR: viper.GetBool("transcode.keep_dynamic_hdr"),
+		ChunkDuration:  viper.GetDuration("transcode.chunk_duration"),
+		ChunkCooldown:  viper.GetDuration("transcode.chunk_cooldown"),
+		MaxTemp:        viper.GetString("transcode.max_temp"),
 
 		SubtitleMode: viper.GetString("transcode.subs"),
 		AudioLangs:   getStringSlice("transcode.audio_lang"),
@@ -208,6 +210,14 @@ func (c *Config) Validate() error {
 	}
 	if !ffmpeg.IsKnownCodec(c.Codec) {
 		return fmt.Errorf("unknown codec %q; valid: %s", c.Codec, strings.Join(ffmpeg.KnownCodecs(), ", "))
+	}
+	if c.KeepDynamicHDR && !ffmpeg.IsVideoCopy(c.Codec) {
+		if !ffmpeg.ProducesHEVC(c.Codec) {
+			return fmt.Errorf("--keep-dynamic-hdr needs --codec h265, not %q: Dolby Vision and HDR10+ metadata can only be re-inserted into an h265 stream", c.Codec)
+		}
+		if c.Container != "" && !ffmpeg.CanKeepDynamicHDR(c.Container) {
+			return fmt.Errorf("--keep-dynamic-hdr needs an mkv or mp4 output, not --to %s", c.Container)
+		}
 	}
 	if c.CRF < 0 || c.CRF > 51 {
 		return fmt.Errorf("--crf %d out of range (0-51)", c.CRF)

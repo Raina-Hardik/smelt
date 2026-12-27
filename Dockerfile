@@ -1,5 +1,6 @@
 # smelt is a process ORCHESTRATOR, not a self-contained binary: it shells out to
-# ffmpeg/ffprobe (and, for surgical DV/HDR work, optional tools like dovi_tool).
+# ffmpeg/ffprobe, and for --keep-dynamic-hdr to dovi_tool, hdr10plus_tool and
+# mkvmerge.
 # A `scratch` base has none of those, so the image could run `smelt version` but
 # every real transcode died with "ffmpeg not found on PATH". Base on Alpine and
 # install ffmpeg (ffprobe ships in the same package) so the image actually works.
@@ -12,7 +13,7 @@
 #     is passed through. They exist for x86_64 only.
 FROM alpine:3.25
 
-RUN apk add --no-cache ffmpeg tini && \
+RUN apk add --no-cache ffmpeg tini mkvtoolnix dovi-tool hdr10plus-tool && \
     if [ "$(apk --print-arch)" = x86_64 ]; then \
         apk add --no-cache intel-media-driver onevpl-intel-gpu; \
     fi

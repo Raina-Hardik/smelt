@@ -68,10 +68,14 @@ func runTranscode(cmd *cobra.Command, args []string) error {
 		log.Info().Int("skipped", skipped).Msg("skipped up-to-date files (use --force to re-transcode)")
 	}
 	if blocked > 0 {
-		log.Warn().Int("blocked", blocked).Msg("blocked Dolby Vision source(s); re-run with --i-know-this-drops-hdr to transcode them anyway")
+		log.Warn().Int("blocked", blocked).Msg("blocked source(s) whose Dolby Vision or HDR10+ metadata would be lost; see the warnings above")
 	}
 	if len(files) == 0 {
-		log.Info().Msg("nothing to transcode; all outputs already exist")
+		if blocked > 0 {
+			log.Info().Msg("nothing left to transcode")
+		} else {
+			log.Info().Msg("nothing to transcode; all outputs already exist")
+		}
 		return nil
 	}
 
@@ -86,12 +90,17 @@ func runTranscode(cmd *cobra.Command, args []string) error {
 		enc, backend := ffmpeg.ResolveEncoder(cmd.Context(), cfg.Codec, cfg.HWAccel)
 		worker.LogResourceProfile(enc, backend, cfg.DecodeThreads, cfg.HWDecode)
 		for _, f := range files {
-			log.Info().
+			ev := log.Info().
 				Str("src", f.Path).
 				Str("dst", worker.OutputPath(f, cfg)).
 				Str("codec", cfg.Codec).
-				Int("crf", cfg.CRF).
-				Msg("plan")
+				Int("crf", cfg.CRF)
+			if keep, drop := worker.DynamicHDRPlan(cmd.Context(), f, cfg); keep != "" {
+				ev = ev.Str("keeps", keep)
+			} else if drop != "" {
+				ev = ev.Str("drops", drop)
+			}
+			ev.Msg("plan")
 		}
 		log.Info().Int("files", len(files)).Msg("dry-run complete; nothing written")
 		return nil
@@ -253,7 +262,11 @@ func addTranscodeFlags(cmd *cobra.Command) {
 		"keep the CPU and GPU at or below this temperature in °C (50-95): encoding starts gently, speeds up while there is headroom and slows down at the limit; auto picks a limit for this hardware, at most 75. Linux only, and an error where no sensor can be read",
 	)
 	cmd.Flags().Bool(
+		"keep-dynamic-hdr", false,
+		"keep Dolby Vision and HDR10+ metadata through the re-encode: after encoding, smelt copies it from the source into the new stream, with any h265 encoder including hardware ones. Needs --codec h265, an mkv or mp4 output, and dovi_tool, hdr10plus_tool and mkvmerge on $PATH (only for files that carry the metadata). Dolby Vision profile 7 becomes 8.1, dropping its enhancement layer; profile 5, and Dolby Vision downscaled by --max-height, are not supported. A file whose metadata can't be kept is blocked, or re-encoded without it under --i-know-this-drops-hdr",
+	)
+	cmd.Flags().Bool(
 		"i-know-this-drops-hdr", false,
-		"required to transcode a source with a detected Dolby Vision stream; smelt drops the DV RPU layer on re-encode with no passthrough support yet, so this flag is an explicit acknowledgement rather than a silent quality loss",
+		"transcode Dolby Vision sources even though the re-encode drops the Dolby Vision layer, leaving its HDR10 or SDR base; without this flag, or --keep-dynamic-hdr, they are blocked. HDR10+ sources are not blocked: they keep HDR10 and lose only the dynamic metadata, unless --keep-dynamic-hdr keeps it",
 	)
 }

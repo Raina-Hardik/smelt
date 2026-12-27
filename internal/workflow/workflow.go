@@ -140,6 +140,9 @@ func TranscodeArgs(cfg *config.Config) []string {
 	if cfg.AllowHDRLoss {
 		args = append(args, "--i-know-this-drops-hdr")
 	}
+	if cfg.KeepDynamicHDR {
+		args = append(args, "--keep-dynamic-hdr")
+	}
 	args = append(args, flag("--db", cfg.DBPath))
 	// Non-interactive: a scheduled run must never block on a confirmation prompt.
 	if cfg.InPlace {

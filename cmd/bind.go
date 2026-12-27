@@ -41,6 +41,7 @@ var flagKeys = map[string]string{
 	"chunk-cooldown":        "transcode.chunk_cooldown",
 	"max-temp":              "transcode.max_temp",
 	"i-know-this-drops-hdr": "transcode.allow_hdr_loss",
+	"keep-dynamic-hdr":      "transcode.keep_dynamic_hdr",
 	"dry-run":               "transcode.dry_run",
 }
 
