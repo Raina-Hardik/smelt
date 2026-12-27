@@ -3,10 +3,10 @@ package cmd
 import (
 	"fmt"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/Raina-Hardik/smelt/internal/tui"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 )
 
@@ -48,7 +48,7 @@ func runTUI(cmd *cobra.Command, args []string) error {
 	}
 
 	model := tui.New(cfg, cmd.Context(), database)
-	prog := tea.NewProgram(model, tea.WithAltScreen(), tea.WithContext(cmd.Context()))
+	prog := tea.NewProgram(model, tea.WithContext(cmd.Context()))
 	_, err = prog.Run()
 	return err
 }

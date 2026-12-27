@@ -5,19 +5,28 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/Raina-Hardik/smelt/internal/config"
 	"github.com/Raina-Hardik/smelt/internal/ffmpeg"
 	"github.com/Raina-Hardik/smelt/internal/scanner"
 	"github.com/Raina-Hardik/smelt/internal/worker"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
-// keyMsg builds a tea.KeyMsg whose String() matches s (e.g. "q", "Q", "?", "esc").
-func keyMsg(s string) tea.KeyMsg {
+// keyMsg builds a tea.KeyPressMsg whose String() matches s (e.g. "q", "Q", "?", "esc").
+func keyMsg(s string) tea.KeyPressMsg {
 	if s == "esc" {
-		return tea.KeyMsg{Type: tea.KeyEsc}
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	}
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+	r := []rune(s)[0]
+	return tea.KeyPressMsg{Code: r, Text: s}
+}
+
+func TestKeyMsgStrings(t *testing.T) {
+	for _, s := range []string{"q", "Q", "?", "esc", "p", "y"} {
+		if got := keyMsg(s).String(); got != s {
+			t.Errorf("keyMsg(%q).String() = %q", s, got)
+		}
+	}
 }
 
 func newTestModel(t *testing.T, paths ...string) Model {

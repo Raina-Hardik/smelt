@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/charmbracelet/bubbles/progress"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/progress"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -17,7 +17,8 @@ const (
 
 func newProgressBar() progress.Model {
 	return progress.New(
-		progress.WithDefaultGradient(),
+		progress.WithDefaultBlend(),
+		progress.WithoutPercentage(),
 		progress.WithWidth(progressBarWidth),
 	)
 }
